@@ -55,7 +55,7 @@ export function useCloseMonth() {
     onSuccess: (data) => {
       toast.success(data.message || 'Đã chốt công tháng')
       void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
@@ -86,7 +86,7 @@ export function useUpsertShiftEntry() {
     onSuccess: (data) => {
       toast.success(data.message || 'Đã lưu ca')
       void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
@@ -105,7 +105,7 @@ export function useDeleteShiftEntry() {
     onSuccess: (data) => {
       toast.success(data.message || 'Đã xoá ca ghi tay')
       void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
@@ -125,7 +125,7 @@ export function useSetOnlineTotal() {
     onSuccess: (data) => {
       toast.success(data.message || 'Đã lưu tổng giờ online')
       void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
@@ -144,7 +144,7 @@ export function useClearOnlineTotal() {
     onSuccess: (data) => {
       toast.success(data.message || 'Đã bỏ nhập tổng giờ online')
       void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })

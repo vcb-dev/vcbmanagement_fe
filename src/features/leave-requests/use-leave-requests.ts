@@ -91,7 +91,11 @@ function useInvalidateAll() {
   const queryClient = useQueryClient()
   return () => {
     void queryClient.invalidateQueries({ queryKey: KEY })
-    void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+    void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
+    void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-timesheets'] })
+    void queryClient.invalidateQueries({ queryKey: ['attendance', 'late-report'] })
+    void queryClient.invalidateQueries({ queryKey: ['attendance', 'overview'] })
+    void queryClient.invalidateQueries({ queryKey: ['attendance', 'board'] })
     void queryClient.invalidateQueries({ queryKey: ['annual-leaves'] })
   }
 }

@@ -25,9 +25,11 @@ export function useUpdateUserProfile() {
     onSuccess: () => {
       toast.success('Đã lưu hồ sơ nhân sự')
       void queryClient.invalidateQueries({ queryKey: ['users'] })
-      // Số người theo bộ phận, và lịch ca nếu đang sửa chính mình.
       void queryClient.invalidateQueries({ queryKey: ['departments'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      void queryClient.invalidateQueries({ queryKey: ['annual-leaves'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'today'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'daily'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'board'] })
       void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY })
     },
   })

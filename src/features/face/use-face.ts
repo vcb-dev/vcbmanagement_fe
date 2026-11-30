@@ -133,7 +133,7 @@ export function useReviewFace() {
   const queryClient = useQueryClient()
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: KEY })
-    void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+    void queryClient.invalidateQueries({ queryKey: ['attendance', 'today'] })
   }
   const approve = useMutation({
     mutationFn: (userId: string) => apiClient.post(`/face/admin/${userId}/approve`),

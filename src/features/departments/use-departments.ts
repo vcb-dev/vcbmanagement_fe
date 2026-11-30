@@ -16,7 +16,11 @@ function refreshDependents(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: DEPARTMENTS })
   void queryClient.invalidateQueries({ queryKey: THRESHOLDS })
   void queryClient.invalidateQueries({ queryKey: ['users'] })
-  void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'late-report'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'overview'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'daily'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'board'] })
 }
 
 export function useDepartments() {

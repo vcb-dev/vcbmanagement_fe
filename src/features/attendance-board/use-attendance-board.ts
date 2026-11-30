@@ -17,6 +17,7 @@ export function useAttendanceBoard(month: string) {
       return res.data.data
     },
     refetchInterval: REFRESH_MS,
+    refetchIntervalInBackground: false,
   })
 }
 
@@ -36,7 +37,17 @@ export function useBoardDay(userId: string, date: string) {
  */
 async function applyDay(queryClient: QueryClient, detail: BoardDayDetail) {
   queryClient.setQueryData(dayKey(detail.user.id, detail.date), detail)
-  await queryClient.invalidateQueries({ queryKey: ['attendance'], predicate: (q) => q.queryKey[1] !== 'board-day' })
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'board'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'daily'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-timesheets'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'late-report'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'overview'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'today'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'month'] }),
+    queryClient.invalidateQueries({ queryKey: ['attendance', 'recent'] }),
+  ])
 }
 
 export function useAdjustDay() {
