@@ -2,8 +2,9 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 function resolveApiBase() {
   const fromEnv = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/+$/, '')
-  // Vercel + iPhone: cookie khác domain (Railway) bị Safari chặn → gọi cùng origin qua rewrite.
-  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
+  // Trang trên Vercel: cookie khác domain (Railway) bị Safari chặn → gọi cùng origin qua rewrite.
+  const host = typeof window !== 'undefined' ? window.location.hostname : ''
+  if (host.endsWith('.vercel.app') || host === 'chamcong.vienchibao.com') {
     return '/api/v1'
   }
   return fromEnv

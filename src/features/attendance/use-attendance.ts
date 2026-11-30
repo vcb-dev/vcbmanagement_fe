@@ -20,7 +20,8 @@ let networkProofCache: { token: string; at: number } | null = null
  * Gọi thẳng Railway (chỉ có bản ghi IPv4) để server tự thấy IP thật rồi ký lại.
  */
 async function officeNetworkHeader(): Promise<Record<string, string>> {
-  if (typeof window === 'undefined' || !window.location.hostname.endsWith('.vercel.app')) return {}
+  const host = typeof window === 'undefined' ? '' : window.location.hostname
+  if (!host.endsWith('.vercel.app') && host !== 'chamcong.vienchibao.com') return {}
   if (networkProofCache && Date.now() - networkProofCache.at < 60_000) {
     return { 'X-Office-Network': networkProofCache.token }
   }
