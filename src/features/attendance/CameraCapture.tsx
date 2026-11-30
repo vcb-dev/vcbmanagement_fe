@@ -134,6 +134,7 @@ export function CameraCapture({
           autoPlay
           className={cn(
             'absolute inset-0 size-full object-contain',
+            mirrored && '-scale-x-100',
             !previewUrl && state === 'live' ? 'opacity-100' : 'pointer-events-none opacity-0',
           )}
         />

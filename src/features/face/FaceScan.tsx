@@ -164,7 +164,7 @@ export function FaceScan({
         )}
       >
         <div className="relative h-[min(70dvh,32rem)] w-full overflow-hidden rounded-3xl border bg-black max-md:min-h-0 max-md:flex-1 sm:h-auto sm:aspect-[3/4]">
-          <video ref={videoRef} playsInline muted autoPlay className="size-full object-cover" />
+          <video ref={videoRef} playsInline muted autoPlay className="size-full -scale-x-100 object-cover" />
           {live && (
             <>
               <OvalGuide step={step} poseOk={poseOk} blocked={blocked} saving={saving} holdSeconds={holdSeconds} />
