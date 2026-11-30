@@ -1,8 +1,8 @@
 import type { EmploymentType } from '@/features/auth/auth.types'
 
-export type LateShift = 'morning' | 'afternoon'
+export type LateShift = 'morning' | 'afternoon' | 'evening'
 
-/** Một lần đi muộn: mỗi ca vào sau giờ vào ca là một lần, một ngày có thể có hai lần. */
+/** Một lần đi muộn: mỗi ca vào sau giờ vào ca là một lần, một ngày có thể có nhiều lần (sáng, chiều, tối). */
 export interface LateEvent {
   date: string
   shift: LateShift
@@ -33,15 +33,30 @@ export interface LateReport {
   rows: LateReportRow[]
 }
 
-/** Hai dòng của mỗi nhân sự trên bảng. */
+/** Các dòng của mỗi nhân sự trên bảng (ca tối chỉ hiện với người có đi muộn ca tối, xem `shiftsOfRow`). */
 export const LATE_SHIFTS = [
   { key: 'morning', label: 'Sáng' },
   { key: 'afternoon', label: 'Chiều' },
+  { key: 'evening', label: 'Tối' },
 ] as const satisfies readonly { key: LateShift; label: string }[]
 
 export const SHIFT_LABEL: Record<LateShift, string> = {
   morning: 'Ca sáng',
   afternoon: 'Ca chiều',
+  evening: 'Ca tối',
+}
+
+/**
+ * Dòng của một nhân sự: luôn có sáng, chiều; thêm tối khi bộ phận có ca tối (`eveningDepartments`) hoặc tháng đó có lần
+ * đi muộn ca tối.
+ */
+export function shiftsOfRow(
+  row: Pick<LateReportRow, 'events' | 'department'>,
+  eveningDepartments?: ReadonlySet<string>,
+): (typeof LATE_SHIFTS)[number][] {
+  const evening =
+    (!!row.department && !!eveningDepartments?.has(row.department.id)) || row.events.some((e) => e.shift === 'evening')
+  return LATE_SHIFTS.filter((s) => s.key !== 'evening' || evening)
 }
 
 export interface LateTotal {
@@ -62,7 +77,7 @@ export function lateTotal(events: readonly LateEvent[], days?: ReadonlySet<strin
 
 /** Phút muộn theo ngày của từng ca, để tra ô trên bảng. */
 export function lateByShift(events: readonly LateEvent[]): Record<LateShift, Map<string, number>> {
-  const index = { morning: new Map<string, number>(), afternoon: new Map<string, number>() }
+  const index = { morning: new Map<string, number>(), afternoon: new Map<string, number>(), evening: new Map<string, number>() }
   for (const e of events) index[e.shift].set(e.date, e.minutes)
   return index
 }

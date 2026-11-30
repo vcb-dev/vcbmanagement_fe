@@ -14,6 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMe } from '@/features/auth/use-auth'
 import { shiftLabel, type Department } from '@/features/departments/departments.types'
 import { useDepartments } from '@/features/departments/use-departments'
+import { ManagerSyncButton } from '@/features/user-managers/ManagerSyncButton'
+import { useUserManagers } from '@/features/user-managers/use-user-managers'
+import { MANAGER_VIA_LABEL, type UserManagerLink } from '@/features/user-managers/user-managers.types'
 import { useUsers } from '@/features/users/use-users'
 import { UserProfileDialog } from '@/features/users/UserProfileDialog'
 import type { UserProfile } from '@/features/users/users.types'
@@ -30,9 +33,9 @@ const PAGE_SIZE = 15
 /** Tiêu đề bảng canh giữa, chữ đậm, cùng kiểu với các bảng khác. */
 const HEAD = 'text-center text-sm font-semibold'
 /** Khung hẹp hơn mức này thì bảng phải cuộn ngang, nên hiện danh sách mỗi người một dòng. */
-const TABLE_MIN_WIDTH = 800
+const TABLE_MIN_WIDTH = 900
 /** Cột Ca làm dài (có cả ca tối), chỉ thêm vào bảng khi khung đủ rộng cho nó. */
-const SHIFT_COLUMN_MIN_WIDTH = 1100
+const SHIFT_COLUMN_MIN_WIDTH = 1200
 /** Ô nhập và ô chọn: trên màn cảm ứng cao 40px cho dễ bấm. */
 const TOUCH_FIELD = 'pointer-coarse:h-10'
 const TOUCH_SELECT = 'pointer-coarse:data-[size=default]:h-10'
@@ -70,8 +73,32 @@ function UnassignedBadge({ full = false }: { full?: boolean }) {
 function LockedBadge() {
   return (
     <Badge variant="outline" className="ml-2">
-      Đã khoá
+      Ngừng hoạt động
     </Badge>
+  )
+}
+
+/** Người nhận cảnh báo chưa chấm công của nhân sự. Chưa có dòng nào = chưa đọc từ HRM lần nào. */
+function ManagerCell({ link, compact = false }: { link: UserManagerLink | undefined; compact?: boolean }) {
+  if (!link) return <span className="text-muted-foreground">{compact ? 'Người quản lý: chưa đọc từ HRM' : '—'}</span>
+  if (!link.manager) {
+    return (
+      <Badge
+        variant="secondary"
+        className="bg-amber-500/10 text-amber-800 dark:text-amber-300"
+        title={link.note ?? 'Cảnh báo chưa chấm công gửi HR và admin'}
+      >
+        {compact ? 'Chưa có người quản lý' : 'Chưa có'}
+      </Badge>
+    )
+  }
+  const source = link.source === 'manual' ? 'Đặt tay' : link.via ? MANAGER_VIA_LABEL[link.via] : 'Theo HRM'
+  if (compact) return <span title={source}>Quản lý: {displayName(link.manager)}</span>
+  return (
+    <div className="min-w-0" title={link.note ?? undefined}>
+      <p className="truncate">{displayName(link.manager)}</p>
+      <p className="truncate text-xs text-muted-foreground">{source}</p>
+    </div>
   )
 }
 
@@ -82,11 +109,13 @@ function LockedBadge() {
 function UserItem({
   user: u,
   department,
+  managerLink,
   canEdit,
   onEdit,
 }: {
   user: UserProfile
   department: Department | undefined
+  managerLink: UserManagerLink | undefined
   canEdit: boolean
   onEdit: () => void
 }) {
@@ -113,6 +142,9 @@ function UserItem({
             {u.contractStartDate ? `Ký HĐ ${formatDate(u.contractStartDate)}` : 'Chưa có ngày ký HĐ'}
           </span>
         </p>
+        <p className="text-xs text-muted-foreground">
+          <ManagerCell link={managerLink} compact />
+        </p>
       </div>
       {canEdit && (
         <Button
@@ -135,10 +167,13 @@ export function UsersPage() {
   const canEdit = isAdminRole(me?.role)
   const { data: users, isPending, isError, error, refetch } = useUsers()
   const { data: departments = [] } = useDepartments()
+  const { data: managerLinks } = useUserManagers()
+  const linkOf = useMemo(() => new Map((managerLinks ?? []).map((l) => [l.userId, l])), [managerLinks])
   const [query, setQuery] = useState('')
   const [departmentFilter, setDepartmentFilter] = useState(ALL)
   const [typeFilter, setTypeFilter] = useState(ALL)
   const [floorFilter, setFloorFilter] = useState(ALL)
+  const [statusFilter, setStatusFilter] = useState(ALL)
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<UserProfile | null>(null)
   // Chọn bảng hay danh sách theo bề rộng khung thẻ, không theo màn hình: sidebar mở hay thu cũng tính đúng.
@@ -156,9 +191,10 @@ export function UsersPage() {
       const matchesFloor =
         floorFilter === ALL ||
         (floorFilter === UNASSIGNED ? !u.officeFloor : String(u.officeFloor) === floorFilter)
-      return matchesText && matchesDepartment && matchesType && matchesFloor
+      const matchesStatus = statusFilter === ALL || (statusFilter === 'active') === u.isActive
+      return matchesText && matchesDepartment && matchesType && matchesFloor && matchesStatus
     })
-  }, [users, query, departmentFilter, typeFilter, floorFilter])
+  }, [users, query, departmentFilter, typeFilter, floorFilter, statusFilter])
 
   // Sửa hồ sơ làm danh sách ngắn lại (vd đổi bộ phận khi đang lọc) thì giữ ở trang cuối còn dòng.
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
@@ -173,7 +209,12 @@ export function UsersPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Nhân sự" description="Bộ phận quyết định giờ làm và mốc đi muộn của từng người." hideTitleOnPhone />
+      <PageHeader
+        title="Nhân sự"
+        description="Bộ phận quyết định giờ làm và mốc đi muộn. Người quản lý nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công."
+        hideTitleOnPhone
+        actions={canEdit ? <ManagerSyncButton /> : undefined}
+      />
 
       <Card>
         <CardContent ref={boxRef} className="space-y-4">
@@ -229,6 +270,16 @@ export function UsersPage() {
                 <SelectItem value="part_time">{EMPLOYMENT_LABEL.part_time}</SelectItem>
               </SelectContent>
             </Select>
+            <Select value={statusFilter} onValueChange={(next) => resetPageAfter(() => setStatusFilter(next))}>
+              <SelectTrigger aria-label="Lọc theo trạng thái" className={cn('w-full min-w-0 sm:w-fit sm:min-w-44', TOUCH_SELECT)}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Mọi trạng thái</SelectItem>
+                <SelectItem value="active">Đang hoạt động</SelectItem>
+                <SelectItem value="inactive">Ngừng hoạt động</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {isPending ? (
@@ -257,6 +308,7 @@ export function UsersPage() {
                   key={u.id}
                   user={u}
                   department={departments.find((d) => d.id === u.department?.id)}
+                  managerLink={linkOf.get(u.id)}
                   canEdit={canEdit}
                   onEdit={() => setEditing(u)}
                 />
@@ -270,6 +322,7 @@ export function UsersPage() {
                   <TableHead className={HEAD}>Vai trò</TableHead>
                   <TableHead className={HEAD}>Loại</TableHead>
                   <TableHead className={HEAD}>Bộ phận</TableHead>
+                  <TableHead className={HEAD}>Người quản lý</TableHead>
                   <TableHead className={HEAD}>Tầng</TableHead>
                   {showShift && <TableHead className={HEAD}>Ca làm</TableHead>}
                   <TableHead className={HEAD}>Ngày ký HĐ</TableHead>
@@ -300,6 +353,9 @@ export function UsersPage() {
                         <EmploymentBadge user={u} />
                       </TableCell>
                       <TableCell className="text-center">{u.department ? u.department.name : <UnassignedBadge />}</TableCell>
+                      <TableCell className="max-w-48 text-center">
+                        <ManagerCell link={linkOf.get(u.id)} />
+                      </TableCell>
                       <TableCell className="text-center whitespace-nowrap">
                         {u.officeFloor ? `Tầng ${u.officeFloor}` : <UnassignedBadge />}
                       </TableCell>
@@ -340,7 +396,14 @@ export function UsersPage() {
       </Card>
 
       {editing && (
-        <UserProfileDialog key={editing.id} user={editing} departments={departments} onClose={() => setEditing(null)} />
+        <UserProfileDialog
+          key={editing.id}
+          user={editing}
+          departments={departments}
+          users={users ?? []}
+          managerLink={linkOf.get(editing.id)}
+          onClose={() => setEditing(null)}
+        />
       )}
     </PageContainer>
   )

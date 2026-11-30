@@ -11,13 +11,15 @@ const personCells = (row: BoardRow) => [
 ]
 const PERSON_HEAD = ['Họ tên', 'Email', 'Bộ phận', 'Loại nhân sự']
 
-/** "08:10-12:02 / 13:31-?" và "(bổ sung)" nếu quản lý đã sửa; mốc thiếu ghi "?". */
+/** "08:10-12:02 / 13:31-? / 18:00-22:01" và "(bổ sung)" nếu quản lý đã sửa; mốc thiếu ghi "?". */
 function dayText(day: BoardDay | undefined): string {
   if (!day) return ''
   const [morningIn, morningOut, afternoonIn, afternoonOut] = day.times
+  const [eveningIn, eveningOut] = day.evening?.times ?? [null, null]
   const shifts = [
     [morningIn, morningOut],
     [afternoonIn, afternoonOut],
+    [eveningIn, eveningOut],
   ]
     .filter(([a, b]) => a || b)
     .map(([a, b]) => `${a ?? '?'}-${b ?? '?'}`)

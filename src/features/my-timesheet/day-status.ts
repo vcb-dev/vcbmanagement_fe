@@ -1,11 +1,12 @@
 import type { AttendanceRecord, ShiftRecord } from '@/features/attendance/attendance.types'
 
-export type DayKind = 'full' | 'morning' | 'afternoon' | 'missing' | 'none'
+export type DayKind = 'full' | 'morning' | 'afternoon' | 'evening' | 'missing' | 'none'
 
 export const DAY_KIND_LABEL: Record<DayKind, string> = {
   full: 'Cả ngày',
   morning: 'Buổi sáng',
   afternoon: 'Buổi chiều',
+  evening: 'Buổi tối',
   missing: 'Thiếu mốc',
   none: 'Không có ca',
 }
@@ -14,6 +15,7 @@ export const DAY_KIND_STYLE: Record<DayKind, string> = {
   full: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
   morning: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
   afternoon: 'bg-violet-500/10 text-violet-700 dark:text-violet-400',
+  evening: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
   missing: 'bg-rose-500/10 text-rose-700 dark:text-rose-400',
   none: 'bg-muted/40 text-muted-foreground',
 }
@@ -32,12 +34,22 @@ export function isShiftMissing(shift: ShiftRecord, record: AttendanceRecord, liv
 export function dayKind(record: AttendanceRecord | undefined, live: boolean): DayKind {
   if (!record) return 'none'
   if (isWholeDayWithoutLunch(record)) return 'full'
-  if (isShiftMissing(record.morning, record, live) || isShiftMissing(record.afternoon, record, live)) return 'missing'
+  const evening = record.evening ?? null
+  if (
+    isShiftMissing(record.morning, record, live) ||
+    isShiftMissing(record.afternoon, record, live) ||
+    (evening && isShiftMissing(evening, record, live))
+  ) {
+    return 'missing'
+  }
   const morning = !!(record.morning.inAt || record.morning.outAt)
   const afternoon = !!(record.afternoon.inAt || record.afternoon.outAt)
-  if (morning && afternoon) return 'full'
+  const night = !!(evening?.inAt || evening?.outAt)
+  // Bộ phận có ca tối làm 2 trong 3 ca: đủ 2 ca là đủ ngày, một ca là nửa ngày.
+  if (Number(morning) + Number(afternoon) + Number(night) >= 2) return 'full'
   if (morning) return 'morning'
-  return afternoon ? 'afternoon' : 'none'
+  if (afternoon) return 'afternoon'
+  return night ? 'evening' : 'none'
 }
 
 /** Các ngày "YYYY-MM-DD" trong tháng. */

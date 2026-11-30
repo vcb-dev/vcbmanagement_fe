@@ -1,6 +1,7 @@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { formatDayMonth, formatHoursMinutes, formatMonth, weekdayShort } from '@/lib/format'
 import { displayName } from '@/lib/user-display'
+import { cn } from '@/lib/utils'
 import { SHIFT_LABEL, lateTotal, type LateReportRow, type LateTotal } from './late.types'
 
 function Metric({ label, total }: { label: string; total: LateTotal }) {
@@ -13,9 +14,10 @@ function Metric({ label, total }: { label: string; total: LateTotal }) {
   )
 }
 
-/** Các lần đi muộn cả tháng của một người, tách theo ca sáng và ca chiều. */
+/** Các lần đi muộn cả tháng của một người, tách theo ca sáng, ca chiều (và ca tối nếu có). */
 export function LateDetailSheet({ month, row, onClose }: { month: string; row: LateReportRow; onClose: () => void }) {
   const { user, department, events } = row
+  const hasEvening = events.some((e) => e.shift === 'evening')
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
@@ -26,9 +28,12 @@ export function LateDetailSheet({ month, row, onClose }: { month: string; row: L
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className={cn('grid gap-2', hasEvening ? 'grid-cols-2' : 'grid-cols-3')}>
             <Metric label="Ca sáng" total={lateTotal(events, undefined, 'morning')} />
             <Metric label="Ca chiều" total={lateTotal(events, undefined, 'afternoon')} />
+            {hasEvening && (
+              <Metric label="Ca tối" total={lateTotal(events, undefined, 'evening')} />
+            )}
             <Metric label="Cả tháng" total={lateTotal(events)} />
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">

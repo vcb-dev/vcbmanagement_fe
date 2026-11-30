@@ -49,7 +49,7 @@ export function InstallHint() {
       <Share className="mt-0.5 size-4 shrink-0 text-primary" />
       <p className="min-w-0 flex-1 leading-relaxed">
         {isIos()
-          ? 'Thêm ra màn hình chính: Safari → nút Chia sẻ → Thêm vào Màn hình chính. Cần HTTPS để mở camera.'
+          ? 'Thêm ra màn hình chính để chấm công và nhận thông báo: Safari → nút Chia sẻ → Thêm vào Màn hình chính. Cần HTTPS để mở camera.'
           : 'Chrome: menu ⋮ → Cài đặt ứng dụng (hoặc Thêm vào màn hình chính). Cần HTTPS để mở camera và GPS.'}
       </p>
       <Button

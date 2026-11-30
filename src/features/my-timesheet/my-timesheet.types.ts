@@ -21,9 +21,11 @@ export interface DayAdjustment {
 }
 
 /** Một ngày chấm công trên các màn công: giờ đang dùng, mốc đi muộn từng ca, lần bổ sung giờ nếu có. */
-export interface DayRecord extends Omit<AttendanceRecord, 'morning' | 'afternoon'> {
+export interface DayRecord extends Omit<AttendanceRecord, 'morning' | 'afternoon' | 'evening'> {
   morning: DayShift
   afternoon: DayShift
+  /** Ca tối (bộ phận có ca tối); null khi ngày đó không chấm ca tối. */
+  evening?: DayShift | null
   /** null khi giờ là giờ chấm gốc. Các lượt chấm ở `punches` luôn là lượt gốc. */
   adjustment: DayAdjustment | null
 }

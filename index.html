@@ -20,9 +20,13 @@
         try {
           if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark')
         } catch (e) {}
+        // Gỡ service worker cũ (Safari từng kẹt bản cache), trừ push-sw.js: chỉ nhận thông báo đẩy, không cache.
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.getRegistrations().then(function (regs) {
-            for (var i = 0; i < regs.length; i++) regs[i].unregister()
+            for (var i = 0; i < regs.length; i++) {
+              var w = regs[i].active || regs[i].waiting || regs[i].installing
+              if (!w || !/\/push-sw\.js$/.test(w.scriptURL)) regs[i].unregister()
+            }
           })
         }
       })()

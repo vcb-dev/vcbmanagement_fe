@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Info, Loader2, RotateCcw, Sun, Sunset, type LucideIcon } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Info, Loader2, RotateCcw, Sun, Moon, Sunset, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -105,18 +105,27 @@ function Session({
 function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
   const adjust = useAdjustDay()
   const restore = useRestoreDay()
-  const { record, schedule, editable, original } = detail
+  const { record, schedule, editable } = detail
   const adjustment = record?.adjustment ?? null
-  const [values, setValues] = useState<string[]>(() => detail.times.map((t) => t ?? ''))
+  // 6 mốc: 4 mốc sáng, chiều cộng 2 mốc ca tối (API trả ca tối riêng ở `evening`).
+  const current: DayTimes = [...detail.times.slice(0, 4), ...(detail.evening?.times ?? [null, null])]
+  const original: DayTimes | null = detail.original
+    ? [...detail.original.slice(0, 4), ...(detail.evening?.original ?? [null, null])]
+    : null
+  const [values, setValues] = useState<string[]>(() => current.map((t) => t ?? ''))
   const [note, setNote] = useState(adjustment?.note ?? '')
   const [error, setError] = useState('')
   const [confirmRestore, setConfirmRestore] = useState(false)
   const kind = dayKind(record ?? undefined, detail.date === today)
   const name = displayName(detail.user)
-  const shifts = [record?.morning, record?.morning, record?.afternoon, record?.afternoon]
+  const evening = record?.evening ?? undefined
+  const shifts = [record?.morning, record?.morning, record?.afternoon, record?.afternoon, evening, evening]
+  // Ca tối: bộ phận có ca tối, hoặc ngày đó (giờ đang dùng / giờ gốc) có giờ ca tối.
+  const showEvening = !!schedule.evening || !!detail.evening
+  const slotCount = showEvening ? 6 : 4
 
   function field(i: number) {
-    const differs = original && original[i] !== detail.times[i]
+    const differs = original && original[i] !== current[i]
     return (
       <TimeField
         key={SLOT_KEYS[i]}
@@ -134,7 +143,7 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
   function submit(e: FormEvent) {
     e.preventDefault()
     setError('')
-    const times = values.map((v) => v || null) as DayTimes
+    const times = values.slice(0, slotCount).map((v) => v || null) as DayTimes
     const trimmed = note.trim()
     if (times.every((t) => t === null)) {
       return setError(
@@ -144,7 +153,7 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
     const orderError = slotOrderError(times)
     if (orderError) return setError(orderError)
     if (!trimmed) return setError('Cần ghi chú lý do bổ sung')
-    const sameTimes = times.every((t, i) => t === detail.times[i])
+    const sameTimes = times.every((t, i) => t === (current[i] ?? null))
     if (sameTimes && (!adjustment || adjustment.note === trimmed)) {
       toast.info('Không có thay đổi')
       return
@@ -153,7 +162,15 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
       {
         userId: detail.user.id,
         date: detail.date,
-        input: { morningIn: times[0], morningOut: times[1], afternoonIn: times[2], afternoonOut: times[3], note: trimmed },
+        input: {
+          morningIn: times[0],
+          morningOut: times[1],
+          afternoonIn: times[2],
+          afternoonOut: times[3],
+          // Không có ca tối thì không gửi: máy chủ giữ nguyên.
+          ...(showEvening ? { eveningIn: times[4], eveningOut: times[5] } : {}),
+          note: trimmed,
+        },
       },
       {
         onSuccess: (saved) =>
@@ -219,7 +236,11 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
             <p className="break-words">“{adjustment.note}”</p>
             {original && (
               <p className="text-sky-800/80 tabular-nums dark:text-sky-200/80">
-                Giờ gốc: {original.map((t, i) => `${SLOT_NAMES[i].toLowerCase()} ${t ?? 'trống'}`).join(' · ')}
+                Giờ gốc:{' '}
+                {original
+                  .slice(0, slotCount)
+                  .map((t, i) => `${SLOT_NAMES[i].toLowerCase()} ${t ?? 'trống'}`)
+                  .join(' · ')}
               </p>
             )}
           </div>
@@ -233,6 +254,16 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
           {field(2)}
           {field(3)}
         </Session>
+        {showEvening && (
+          <Session
+            icon={Moon}
+            name="Buổi tối"
+            hours={schedule.evening ? `${schedule.evening.start} – ${schedule.evening.end}` : 'Bộ phận không còn ca tối'}
+          >
+            {field(4)}
+            {field(5)}
+          </Session>
+        )}
 
         {editable && (
           <Field className="gap-1.5">
@@ -372,7 +403,7 @@ export function BoardDaySheet({
           </p>
         ) : (
           <DayForm
-            key={`${data.date}|${data.times.join(',')}|${data.record?.adjustment?.adjustedAt ?? ''}`}
+            key={`${data.date}|${data.times.join(',')}|${data.evening?.times.join(',') ?? ''}|${data.record?.adjustment?.adjustedAt ?? ''}`}
             detail={data}
             today={today}
           />

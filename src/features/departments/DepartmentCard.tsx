@@ -55,7 +55,7 @@ export function DepartmentCard({
         </div>
         {d.eveningStart && d.eveningEnd && (
           <div className="col-span-2 rounded-lg bg-muted/50 px-3 py-2">
-            <p className="text-xs text-muted-foreground">Ca tối (part-time)</p>
+            <p className="text-xs text-muted-foreground">Ca tối</p>
             <p className="font-semibold text-amber-700 tabular-nums dark:text-amber-400">
               {d.eveningStart} – {d.eveningEnd}
             </p>

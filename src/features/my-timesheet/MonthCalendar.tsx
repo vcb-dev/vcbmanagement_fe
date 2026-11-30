@@ -7,6 +7,7 @@ const DEFAULT_LEGEND: { label: string; swatch: string }[] = [
   { label: DAY_KIND_LABEL.full, swatch: 'bg-emerald-500' },
   { label: DAY_KIND_LABEL.morning, swatch: 'bg-sky-500' },
   { label: DAY_KIND_LABEL.afternoon, swatch: 'bg-violet-500' },
+  { label: DAY_KIND_LABEL.evening, swatch: 'bg-amber-500' },
   { label: DAY_KIND_LABEL.missing, swatch: 'bg-rose-500' },
   { label: DAY_KIND_LABEL.none, swatch: 'bg-muted-foreground/30' },
 ]
@@ -28,7 +29,10 @@ export function MonthCalendar({
   kind?: (ymd: string) => { label: string; className: string }
   legend?: { label: string; swatch: string }[]
 }) {
-  const activeLegend = legend ?? DEFAULT_LEGEND
+  // "Buổi tối" chỉ có trong chú giải khi tháng này có ngày làm ca tối.
+  const anyEvening = [...records.values()].some((r) => !!(r.evening?.inAt || r.evening?.outAt))
+  const activeLegend =
+    legend ?? DEFAULT_LEGEND.filter((item) => item.label !== DAY_KIND_LABEL.evening || anyEvening)
 
   return (
     <div>
@@ -48,7 +52,11 @@ export function MonthCalendar({
           const late = record?.lateMinutes ?? 0
           const day = Number(ymd.slice(8))
           const future = ymd > today
-          const level = Math.max(record?.morning.lateLevel ?? 0, record?.afternoon.lateLevel ?? 0)
+          const level = Math.max(
+            record?.morning.lateLevel ?? 0,
+            record?.afternoon.lateLevel ?? 0,
+            record?.evening?.lateLevel ?? 0,
+          )
 
           let dayLabel = ''
           let dayStyle = ''

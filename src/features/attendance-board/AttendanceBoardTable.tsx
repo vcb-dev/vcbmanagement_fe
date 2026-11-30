@@ -4,7 +4,18 @@ import { formatDayMonth, formatDuration, weekdayShort } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, SOFT_BOTTOM, SOFT_RIGHT } from '@/lib/table-lines'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import { SLOT_NAMES, dayIndex, missingSlots, type BoardDay, type BoardPerson, type BoardRow } from './attendance-board.types'
+import {
+  SLOT_NAMES,
+  dayIndex,
+  hasEvening,
+  missingSlots,
+  slotAdjustedOf,
+  slotDeviationOf,
+  slotTimeOf,
+  type BoardDay,
+  type BoardPerson,
+  type BoardRow,
+} from './attendance-board.types'
 
 // Tiêu đề canh giữa hai chiều, chữ đậm. Mọi ô header có nền đặc để ô dính trái che được các cột cuộn ngang bên dưới.
 const HEAD = 'border-b bg-muted px-2 py-1.5 text-center align-middle text-sm leading-5 font-semibold whitespace-nowrap text-foreground'
@@ -27,12 +38,14 @@ export const SHIFT_COL = 'sticky left-32 w-10 max-w-10 min-w-10 sm:left-44 sm:w-
  * Tối thiểu 56px: giờ "08:05" chiếm khoảng 33px, còn chừa khoảng trống để Vào và Ra không dính nhau khi xem cả tháng.
  */
 const SLOT_COL = 'min-w-14'
-/** Chiều cao một dòng giờ (Sáng hoặc Chiều), 36px để các giờ xếp chồng không sát nhau. */
+/** Chiều cao một dòng giờ (Sáng, Chiều hoặc Tối), 36px để các giờ xếp chồng không sát nhau. */
 const SLOT_HEIGHT = 'h-9'
 
+/** Dòng Tối chỉ có với người có giờ ca tối trong tháng (`hasEvening`). */
 const SHIFTS = [
   { label: 'Sáng', slots: [0, 1] },
   { label: 'Chiều', slots: [2, 3] },
+  { label: 'Tối', slots: [4, 5] },
 ] as const
 
 export function PersonCell({
@@ -92,12 +105,12 @@ function deviationText(slot: number, minutes: number): string {
 
 function slotTitle(name: string, ymd: string, slot: number, day: BoardDay | undefined, missing: boolean, isToday: boolean) {
   const parts = [`${name} · ${weekdayShort(ymd)} ${formatDayMonth(ymd)}`]
-  const time = day?.times[slot]
-  const deviation = day?.deviations[slot] ?? 0
+  const time = slotTimeOf(day, slot)
+  const deviation = slotDeviationOf(day, slot)
   if (time) {
     parts.push(`${SLOT_NAMES[slot]} ${time}`)
     if (deviation > 0) parts.push(deviationText(slot, deviation))
-    if (day?.adjustedSlots[slot]) parts.push('quản lý đã bổ sung')
+    if (slotAdjustedOf(day, slot)) parts.push('quản lý đã bổ sung')
   } else if (missing) {
     parts.push(`thiếu giờ ${SLOT_NAMES[slot].toLowerCase()}`)
   } else {
@@ -113,6 +126,7 @@ function SlotCell({
   ymd,
   slot,
   day,
+  last,
   today,
   onClick,
 }: {
@@ -120,16 +134,18 @@ function SlotCell({
   ymd: string
   slot: number
   day: BoardDay | undefined
+  /** Dòng cuối của nhân sự (kẻ đậm). */
+  last: boolean
   today: string
   onClick: () => void
 }) {
-  const border = cn(slot % 2 === 0 ? SOFT_RIGHT : LINE_RIGHT, slot < 2 ? SOFT_BOTTOM : LINE_BOTTOM)
+  const border = cn(slot % 2 === 0 ? SOFT_RIGHT : LINE_RIGHT, last ? LINE_BOTTOM : SOFT_BOTTOM)
   const sunday = weekdayShort(ymd) === 'CN'
   if (ymd > today) return <td className={cn(SLOT_COL, SLOT_HEIGHT, border, sunday && SUNDAY)} />
 
-  const time = day?.times[slot] ?? null
+  const time = slotTimeOf(day, slot)
   const missing = !!day && missingSlots(day)[slot]
-  const off = (day?.deviations[slot] ?? 0) > 0
+  const off = slotDeviationOf(day, slot) > 0
   const title = slotTitle(name, ymd, slot, day, missing, ymd === today)
   return (
     <td className={cn(SLOT_COL, SLOT_HEIGHT, 'p-0', border, sunday && SUNDAY, missing && 'bg-amber-500/10')}>
@@ -147,26 +163,29 @@ function SlotCell({
         ) : (
           <span className="size-1 rounded-full bg-muted-foreground/30" />
         )}
-        {day?.adjustedSlots[slot] && <i className="absolute top-1 right-1 size-1.5 rounded-full bg-sky-500" />}
+        {slotAdjustedOf(day, slot) && <i className="absolute top-1 right-1 size-1.5 rounded-full bg-sky-500" />}
       </button>
     </td>
   )
 }
 
 /**
- * Bảng theo ngày: mỗi nhân sự hai dòng (Sáng, Chiều), mỗi ngày hai cột (Vào, Ra), đủ 4 lượt chấm trong ngày.
+ * Bảng theo ngày: mỗi nhân sự hai dòng (Sáng, Chiều), thêm dòng Tối nếu có giờ ca tối; mỗi ngày hai cột (Vào, Ra).
  * Tổng công, đi muộn, thiếu chấm xem ở Chốt công tháng.
  */
 export function AttendanceBoardTable({
   rows,
   days,
   today,
+  eveningDepartments,
   onSelectDay,
   onSelectPerson,
 }: {
   rows: BoardRow[]
   days: string[]
   today: string
+  /** Bộ phận có ca tối: nhân sự các bộ phận này luôn có dòng Tối. */
+  eveningDepartments?: ReadonlySet<string>
   onSelectDay: (userId: string, date: string) => void
   onSelectPerson: (row: BoardRow) => void
 }) {
@@ -219,12 +238,12 @@ export function AttendanceBoardTable({
           const name = displayName(row.user)
           return (
             <tbody key={row.user.id} className="group/row">
-              {SHIFTS.map((shift, s) => (
+              {(hasEvening(row, eveningDepartments) ? SHIFTS : SHIFTS.slice(0, 2)).map((shift, s, list) => (
                 <tr key={shift.label}>
                   {s === 0 && (
                     <>
-                      <PersonCell person={row} rowSpan={2} className={LINE_BOTTOM} onClick={() => onSelectPerson(row)} />
-                      <DepartmentCell person={row} rowSpan={2} className={LINE_BOTTOM} />
+                      <PersonCell person={row} rowSpan={list.length} className={LINE_BOTTOM} onClick={() => onSelectPerson(row)} />
+                      <DepartmentCell person={row} rowSpan={list.length} className={LINE_BOTTOM} />
                     </>
                   )}
                   <th
@@ -233,7 +252,7 @@ export function AttendanceBoardTable({
                       SHIFT_COL,
                       LINE_RIGHT,
                       'z-1 bg-card px-1 text-center text-[11px] font-medium text-muted-foreground group-hover/row:bg-muted',
-                      s === 0 ? SOFT_BOTTOM : LINE_BOTTOM,
+                      s === list.length - 1 ? LINE_BOTTOM : SOFT_BOTTOM,
                     )}
                   >
                     {shift.label}
@@ -246,6 +265,7 @@ export function AttendanceBoardTable({
                         ymd={ymd}
                         slot={slot}
                         day={byDate.get(ymd)}
+                        last={s === list.length - 1}
                         today={today}
                         onClick={() => onSelectDay(row.user.id, ymd)}
                       />

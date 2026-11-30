@@ -19,4 +19,6 @@ export interface UserProfileInput {
   employmentType: EmploymentType
   officeFloor: 4 | 5 | 6 | 7 | null
   contractStartDate: string | null
+  /** false = ngừng hoạt động: không đăng nhập được, không bị nhắc chấm công. */
+  isActive?: boolean
 }

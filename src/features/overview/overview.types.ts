@@ -12,7 +12,7 @@ import type {
  */
 export type DayStatus = 'present' | 'leave' | 'offsite' | 'absent' | 'off'
 export type DayPart = 'full' | 'morning' | 'afternoon'
-export type LateShift = 'morning' | 'afternoon'
+export type LateShift = 'morning' | 'afternoon' | 'evening'
 
 export interface OverviewPerson {
   id: string

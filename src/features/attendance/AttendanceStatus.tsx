@@ -41,10 +41,12 @@ export function AttendanceStatus({
 }) {
   if (!record) return <Pill tone="absent">Chưa chấm công</Pill>
   const { morning, afternoon } = record
-  const earlyMinutes = (morning.earlyMinutes ?? 0) + (afternoon.earlyMinutes ?? 0)
-  const open = isOpen(morning) || isOpen(afternoon)
+  const evening = record.evening ?? null
+  const earlyMinutes = (morning.earlyMinutes ?? 0) + (afternoon.earlyMinutes ?? 0) + (evening?.earlyMinutes ?? 0)
+  const open = isOpen(morning) || isOpen(afternoon) || (!!evening && isOpen(evening))
   // Ngày cũ không chấm trưa (morning vào + afternoon ra) vẫn là một ngày đủ, không tính quên chấm.
-  const missingOut = !live && (isOpen(afternoon) || (isOpen(morning) && !afternoon.outAt))
+  const missingOut =
+    !live && (isOpen(afternoon) || (isOpen(morning) && !afternoon.outAt) || (!!evening && isOpen(evening)))
 
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -54,10 +56,13 @@ export function AttendanceStatus({
       {!hideLate && (afternoon.lateMinutes ?? 0) > 0 && (
         <Pill tone="late">Chiều muộn {formatDuration(afternoon.lateMinutes)}</Pill>
       )}
+      {!hideLate && (evening?.lateMinutes ?? 0) > 0 && (
+        <Pill tone="late">Tối muộn {formatDuration(evening?.lateMinutes)}</Pill>
+      )}
       {!hideLate && record.lateCount === 0 && <Pill tone="onTime">Đúng giờ</Pill>}
       {earlyMinutes > 0 && <Pill tone="early">Về sớm {formatDuration(earlyMinutes)}</Pill>}
       {live && open && <Pill tone="working">Đang làm việc</Pill>}
-      {live && !open && (afternoon.outAt ? <Pill tone="absent">Đã xong ngày</Pill> : <Pill tone="absent">Nghỉ trưa</Pill>)}
+      {live && !open && (afternoon.outAt || evening?.outAt ? <Pill tone="absent">Đã xong ngày</Pill> : <Pill tone="absent">Nghỉ trưa</Pill>)}
       {missingOut && <Pill tone="absent">Thiếu giờ ra</Pill>}
     </div>
   )

@@ -17,6 +17,7 @@ import {
   weeksOfMonth,
 } from '@/features/attendance-board/attendance-board.types'
 import { WeekRangePicker } from '@/features/attendance-board/WeekRangePicker'
+import { eveningDepartmentIds } from '@/features/departments/departments.types'
 import { useDepartments } from '@/features/departments/use-departments'
 import { buildLateDayCsv, buildLateWeekCsv } from '@/features/late/late-export'
 import { lateTotal } from '@/features/late/late.types'
@@ -65,6 +66,7 @@ export function LatePage() {
 
   const { data: report, isPending, isError, error, refetch } = useLateReport(month)
   const { data: departments = [] } = useDepartments()
+  const eveningDepartments = useMemo(() => eveningDepartmentIds(departments), [departments])
   const rows = useMemo(() => report?.rows ?? [], [report])
   const weeks = useMemo(() => weeksOfMonth(month), [month])
   /** Ngày đang xem: tuần (hoặc cả tháng) đã chọn ở Theo ngày, cả tháng ở Tổng hợp tuần. */
@@ -238,11 +240,22 @@ export function LatePage() {
             <p className="text-sm text-muted-foreground">{emptyText()}</p>
           </div>
         ) : mode === 'week' ? (
-          <LateWeekSummaryTable rows={pageRows} weeks={weeks} onSelectPerson={(row) => setSelectedId(row.user.id)} />
+          <LateWeekSummaryTable
+            rows={pageRows}
+            weeks={weeks}
+            eveningDepartments={eveningDepartments}
+            onSelectPerson={(row) => setSelectedId(row.user.id)}
+          />
         ) : !wide ? (
           <LateWeekList rows={pageRows} days={days} onSelectPerson={(row) => setSelectedId(row.user.id)} />
         ) : (
-          <LateDayTable rows={pageRows} days={days} today={today} onSelectPerson={(row) => setSelectedId(row.user.id)} />
+          <LateDayTable
+            rows={pageRows}
+            days={days}
+            today={today}
+            eveningDepartments={eveningDepartments}
+            onSelectPerson={(row) => setSelectedId(row.user.id)}
+          />
         )}
 
         {filtered.length > 0 && (
