@@ -11,8 +11,18 @@ export const ROLE_LABEL: Record<UserRole, string> = {
 /** Thứ tự trong ô chọn vai trò. */
 export const ROLE_OPTIONS: UserRole[] = ['admin', 'manager', 'hr', 'leader', 'staff']
 
-/** Vào các màn quản lý; hr có quyền như quản lý. Khớp MANAGER_ROLES ở backend (src/common/utils/roles.ts). */
+/** Vào các màn quản lý. Khớp MANAGER_ROLES ở backend. */
 export const MANAGER_ROLES: UserRole[] = ['admin', 'manager', 'hr']
+
+/** Sửa hồ sơ, bộ phận, mốc đi muộn. HR có quyền này như admin. */
+export const ADMIN_ROLES: UserRole[] = ['admin', 'hr']
+
+export function isAdminRole(role: UserRole | undefined): boolean {
+  return !!role && ADMIN_ROLES.includes(role)
+}
+
+/** Chấm công và đăng ký khuôn mặt. Admin và HR không vào hai màn này. */
+export const SELF_SERVICE_ROLES: UserRole[] = ['manager', 'leader', 'staff']
 
 /** Dùng các màn của nhân viên: Công của tôi, Feedback của tôi, Đơn của tôi. */
 export const STAFF_ROLES: UserRole[] = ['staff', 'leader']

@@ -96,7 +96,7 @@ export function FaceScan({
       setHoldSeconds(result.holdSeconds ?? null)
       setSaving(!!result.saving)
       savingRef.current = !!result.saving
-      if (result.done) {
+      if (result.done || result.needsReason) {
         stop()
         sessionRef.current = null
         setSessionId(null)

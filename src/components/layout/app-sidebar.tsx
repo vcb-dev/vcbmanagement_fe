@@ -51,7 +51,7 @@ export function AppSidebar({ user }: { user: User }) {
         <SidebarMenu className="flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col">
           <SidebarMenuItem className="min-w-0 flex-1">
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent">
-              <NavLink to={homePath()} onClick={closeOnMobile}>
+              <NavLink to={homePath(user.role)} onClick={closeOnMobile}>
                 <BrandMark className="h-8 w-auto max-w-[7.5rem] group-data-[collapsible=icon]:size-8" />
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="truncate text-sm font-semibold">VCB Management</span>
@@ -114,7 +114,7 @@ export function AppSidebar({ user }: { user: User }) {
       </SidebarContent>
 
       <SidebarFooter>
-        <TodayWidget onNavigate={closeOnMobile} />
+        {user.role !== 'hr' && user.role !== 'admin' && <TodayWidget onNavigate={closeOnMobile} />}
         <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail />

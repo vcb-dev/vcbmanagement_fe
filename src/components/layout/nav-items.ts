@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { UserRole } from '@/features/auth/auth.types'
-import { LEAVE_REVIEWER_ROLES, MANAGER_ROLES, STAFF_ROLES } from '@/lib/user-display'
+import { ADMIN_ROLES, LEAVE_REVIEWER_ROLES, MANAGER_ROLES, SELF_SERVICE_ROLES, STAFF_ROLES } from '@/lib/user-display'
 
 export interface NavItem {
   title: string
@@ -39,8 +39,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: '',
     items: [
-      { title: 'Chấm công', url: '/attendance', icon: CalendarClock, description: 'Vào ca, ra ca & bảng công' },
-      { title: 'Đăng ký khuôn mặt', url: '/face', icon: ScanFace, description: 'Đăng ký khuôn mặt của bạn' },
+      { title: 'Chấm công', url: '/attendance', icon: CalendarClock, description: 'Vào ca, ra ca & bảng công', roles: SELF_SERVICE_ROLES },
+      { title: 'Đăng ký khuôn mặt', url: '/face', icon: ScanFace, description: 'Đăng ký khuôn mặt của bạn', roles: SELF_SERVICE_ROLES },
     ],
   },
   {
@@ -81,11 +81,11 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Nhân sự',
     items: [
       {
-        title: 'Duyệt khuôn mặt',
+        title: 'Duyệt đăng ký lại khuôn mặt',
         url: '/face/review',
         icon: ShieldCheck,
-        description: 'Duyệt đăng ký khuôn mặt nhân viên',
-        roles: MANAGER_ROLES,
+        description: 'Duyệt khi nhân viên xin đăng ký khuôn mặt lần nữa',
+        roles: ADMIN_ROLES,
       },
       {
         title: 'Bảng chấm công',

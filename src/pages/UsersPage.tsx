@@ -20,7 +20,7 @@ import type { UserProfile } from '@/features/users/users.types'
 import { useElementWidth } from '@/hooks/use-element-width'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDate, normalizeSearch } from '@/lib/format'
-import { EMPLOYMENT_LABEL, ROLE_LABEL, displayName } from '@/lib/user-display'
+import { EMPLOYMENT_LABEL, ROLE_LABEL, displayName, isAdminRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 
 /** Radix Select không nhận giá trị rỗng. */
@@ -132,7 +132,7 @@ function UserItem({
 
 export function UsersPage() {
   const { data: me } = useMe()
-  const canEdit = me?.role === 'admin'
+  const canEdit = isAdminRole(me?.role)
   const { data: users, isPending, isError, error, refetch } = useUsers()
   const { data: departments = [] } = useDepartments()
   const [query, setQuery] = useState('')

@@ -18,9 +18,9 @@ const NONE = 'none'
 
 /** Mỗi vai trò được làm gì, hiện dưới ô chọn để admin chọn đúng. */
 const ROLE_HINT: Record<UserRole, string> = {
-  admin: 'Toàn quyền, kể cả sửa hồ sơ nhân sự và bộ phận.',
+  admin: 'Toàn quyền quản trị, không chấm công và không đăng ký khuôn mặt.',
   manager: 'Vào các màn quản lý: chấm công, chốt công, tăng ca, duyệt đơn, feedback.',
-  hr: 'Quyền như Quản lý.',
+  hr: 'Như quản trị viên, trừ chấm công và đăng ký khuôn mặt.',
   leader: 'Hiện dùng các màn của nhân viên: công, đơn và feedback của mình.',
   staff: 'Xem công, đơn và feedback của mình.',
 }

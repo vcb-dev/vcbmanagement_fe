@@ -8,7 +8,7 @@ import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
 import { toast } from 'sonner'
 import { homePath, markLoggedOut, useMe } from '@/features/auth/use-auth'
 import { setSessionExpiredHandler } from '@/lib/api-client'
-import { LEAVE_REVIEWER_ROLES, MANAGER_ROLES, STAFF_ROLES } from '@/lib/user-display'
+import { ADMIN_ROLES, LEAVE_REVIEWER_ROLES, MANAGER_ROLES, SELF_SERVICE_ROLES, STAFF_ROLES } from '@/lib/user-display'
 import { MyTimesheetPage } from '@/pages/MyTimesheetPage'
 
 const AttendancePage = lazy(() => import('@/pages/AttendancePage').then((m) => ({ default: m.AttendancePage })))
@@ -61,7 +61,7 @@ function HomeRedirect() {
     )
   }
   if (!user) return null
-  return <Navigate to={homePath()} replace />
+  return <Navigate to={homePath(user.role)} replace />
 }
 
 export default function App() {
@@ -81,13 +81,17 @@ export default function App() {
               <Route path="/my-feedbacks" element={<MyFeedbacksPage />} />
               <Route path="/my-leave-requests" element={<MyLeaveRequestsPage />} />
             </Route>
-            <Route path="/attendance" element={<AttendancePage />} />
+            <Route element={<ProtectedRoute roles={SELF_SERVICE_ROLES} />}>
+              <Route path="/attendance" element={<AttendancePage />} />
+              <Route path="/face" element={<FacePage />} />
+            </Route>
             <Route path="/assistant" element={<AssistantPage />} />
-            <Route path="/face" element={<FacePage />} />
+            <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
+              <Route path="/face/review" element={<FaceReviewPage />} />
+            </Route>
             <Route element={<ProtectedRoute roles={MANAGER_ROLES} />}>
               <Route path="/overview" element={<OverviewPage />} />
               <Route path="/feedbacks" element={<FeedbacksPage />} />
-              <Route path="/face/review" element={<FaceReviewPage />} />
               <Route path="/attendance-board" element={<AttendanceBoardPage />} />
               <Route path="/monthly-timesheets" element={<MonthlyTimesheetsPage />} />
               <Route path="/overtime" element={<OvertimePage />} />

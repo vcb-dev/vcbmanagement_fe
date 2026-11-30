@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from './auth.api'
-import type { User } from './auth.types'
+import type { User, UserRole } from './auth.types'
 
-export function homePath() {
-  return '/attendance'
+export function homePath(role?: UserRole) {
+  return role === 'hr' || role === 'admin' ? '/overview' : '/attendance'
 }
 
 export const ME_QUERY_KEY = ['auth', 'me'] as const

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiClient, getApiErrorMessage } from '@/lib/api-client'
-import type { FaceAdminRow, FaceMe, FaceProfileStatus, LivenessStep, ScanKind } from './face.types'
+import type { FaceAdminRow, FaceMe, FaceProfileStatus, FaceReenrollAdminRow, FaceReenrollStatus, LivenessStep, ScanKind } from './face.types'
 
 export interface ScanStartResult {
   sessionId: string
@@ -23,6 +23,8 @@ export interface ScanFrameResult {
   /** Số giây còn lại trước khi chụp ảnh nhìn thẳng. */
   holdSeconds?: number | null
   saving?: boolean
+  /** Đăng ký lại: đã chụp đủ 3 góc, cần nhập lý do trước khi gửi HR. */
+  needsReason?: boolean
   livenessExpiresAt?: string
   me?: FaceMe
 }
@@ -80,6 +82,51 @@ export function useFaceAdmin(status?: FaceProfileStatus) {
     retry: 1,
     placeholderData: (prev) => prev,
   })
+}
+
+export function useRequestFaceReenroll() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { sessionId: string; reason: string }) => apiClient.post('/face/reenroll', body),
+    onSuccess: () => {
+      toast.success('Đã gửi yêu cầu. Chờ HR duyệt rồi mới đăng ký lại')
+      void queryClient.invalidateQueries({ queryKey: KEY })
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err)),
+  })
+}
+
+export function useFaceReenrollAdmin(status?: FaceReenrollStatus) {
+  return useQuery({
+    queryKey: [...KEY, 'reenroll', status ?? 'all'],
+    queryFn: () => get<FaceReenrollAdminRow[]>('/face/admin/reenroll', status ? { status } : undefined),
+    staleTime: 15_000,
+    retry: 1,
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function useReviewFaceReenroll() {
+  const queryClient = useQueryClient()
+  const invalidate = () => void queryClient.invalidateQueries({ queryKey: KEY })
+  const approve = useMutation({
+    mutationFn: (id: string) => apiClient.post(`/face/admin/reenroll/${id}/approve`),
+    onSuccess: () => {
+      toast.success('Đã duyệt. Nhân viên có thể mở camera để đăng ký lại')
+      invalidate()
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err)),
+  })
+  const reject = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
+      apiClient.post(`/face/admin/reenroll/${id}/reject`, { reason }),
+    onSuccess: () => {
+      toast.success('Đã từ chối đăng ký lại')
+      invalidate()
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err)),
+  })
+  return { approve, reject }
 }
 
 export function useReviewFace() {

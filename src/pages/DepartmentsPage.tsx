@@ -14,10 +14,11 @@ import type { Department } from '@/features/departments/departments.types'
 import { LateThresholdsPanel } from '@/features/departments/LateThresholdsPanel'
 import { useDeleteDepartment, useDepartments } from '@/features/departments/use-departments'
 import { getApiErrorMessage } from '@/lib/api-client'
+import { isAdminRole } from '@/lib/user-display'
 
 export function DepartmentsPage() {
   const { data: user } = useMe()
-  const canEdit = user?.role === 'admin'
+  const canEdit = isAdminRole(user?.role)
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'late' ? 'late' : 'departments'
 
