@@ -118,7 +118,7 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
                 </Field>
               </div>
               <p className="text-xs text-muted-foreground">
-                Chỉ dùng cho part-time. Để trống nếu bộ phận không có ca tối.
+                Để trống nếu bộ phận không có ca tối.
               </p>
             </div>
             {error && <FieldError>{error}</FieldError>}

@@ -1,4 +1,5 @@
 import {
+  BellRing,
   Building2,
   CalendarCheck,
   CalendarClock,
@@ -28,6 +29,8 @@ export interface NavItem {
   description?: string
   roles?: UserRole[]
   badge?: 'feedbackOpen' | 'leavePending'
+  /** Hiện thêm theo điều kiện ngoài vai trò. absenceAlerts: là quản lý / HR / admin hoặc người quản lý của ai đó. */
+  when?: 'absenceAlerts'
 }
 
 export interface NavGroup {
@@ -121,6 +124,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: ClipboardCheck,
         description: 'Chốt công và trao đổi với nhân viên part-time',
         roles: MANAGER_ROLES,
+      },
+      {
+        title: 'Cảnh báo chấm công',
+        url: '/absence-alerts',
+        icon: BellRing,
+        description: 'Nhân sự quá 10 phút chưa chấm công, chưa có đơn xin phép',
+        when: 'absenceAlerts',
       },
       {
         title: 'Duyệt đơn xin phép',

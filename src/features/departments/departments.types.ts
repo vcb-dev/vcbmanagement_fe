@@ -92,3 +92,8 @@ export function timelineSegment(start: string, end: string): { left: string; wid
     width: `${((Math.max(0, to - from) / span) * 100).toFixed(2)}%`,
   }
 }
+
+/** Id các bộ phận có giờ ca tối: Bảng chấm công, Đi muộn hiện dòng Tối cho nhân sự các bộ phận này. */
+export function eveningDepartmentIds(departments: readonly Pick<Department, 'id' | 'eveningStart' | 'eveningEnd'>[]): Set<string> {
+  return new Set(departments.filter((d) => d.eveningStart && d.eveningEnd).map((d) => d.id))
+}

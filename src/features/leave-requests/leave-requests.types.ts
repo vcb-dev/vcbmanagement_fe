@@ -3,8 +3,8 @@ import type { EmploymentType, UserRole } from '@/features/auth/auth.types'
 export type LeaveRequestType = 'leave' | 'late_arrival' | 'early_leave' | 'offsite'
 export type LeaveRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
 /**
- * Đơn gửi đích danh trưởng nhóm phụ trách / quản lý trực tiếp trong hồ sơ nhân sự (HRM),
- * hay gửi chung Quản lý / HR (`manager`, không xác định được ai).
+ * Đơn gửi đích danh người quản lý của người gửi trên VCB (ô "Người quản lý" ở hồ sơ nhân sự): trưởng nhóm phụ trách
+ * (`leader`, cả khi admin / HR đặt tay) hay quản lý trực tiếp theo HRM; hoặc gửi chung Quản lý / HR (`manager`).
  */
 export type LeaveRequestRoute = 'leader' | 'direct_manager' | 'manager'
 export type OffsiteWorkKind = 'store' | 'online' | 'outside'
@@ -55,7 +55,7 @@ export interface LeaveRequest {
   /** Gửi ai duyệt; `routeNote` ghi vì sao không tới trưởng nhóm phụ trách. null = đơn cũ, trước khi có chọn người duyệt. */
   routedTo: LeaveRequestRoute | null
   routeNote: string | null
-  /** Người nhận đơn đích danh, chọn lúc gửi theo hệ thống quản lý nhân sự. */
+  /** Người nhận đơn đích danh, chọn lúc gửi theo người quản lý của người gửi trên VCB. */
   approvers: PersonRef[]
   reviewedBy: PersonRef | null
   reviewedAt: string | null

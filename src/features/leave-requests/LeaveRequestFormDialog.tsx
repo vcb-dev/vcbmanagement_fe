@@ -182,9 +182,12 @@ export function LeaveRequestFormDialog({
     setError(null)
   }
 
+  /** Cùng luật với máy chủ: trước giờ ra ca sáng là ca sáng; có ca tối thì từ giờ ra ca chiều trở đi là ca tối. */
   const shiftHint = useMemo(() => {
     if (!schedule || !/^\d{2}:\d{2}$/.test(startTime)) return null
-    return toMinutes(startTime) < toMinutes(schedule.morningEnd.slice(0, 5)) ? 'ca sáng' : 'ca chiều'
+    const minutes = toMinutes(startTime)
+    if (minutes < toMinutes(schedule.morningEnd.slice(0, 5))) return 'ca sáng'
+    return schedule.evening && minutes >= toMinutes(schedule.afternoonEnd.slice(0, 5)) ? 'ca tối' : 'ca chiều'
   }, [schedule, startTime])
 
   const [dateLabel, timeLabel] = DATE_LABEL[type]

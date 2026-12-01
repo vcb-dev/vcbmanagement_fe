@@ -60,6 +60,8 @@ function slotTime(schedule: WorkSchedule, slot: AttendanceSlot) {
     morning_out: schedule.morningEnd,
     afternoon_in: schedule.afternoonStart,
     afternoon_out: schedule.afternoonEnd,
+    evening_in: schedule.evening?.start ?? null,
+    evening_out: schedule.evening?.end ?? null,
   }[slot]
 }
 
@@ -195,7 +197,13 @@ export function ClockCard({ className }: { className?: string }) {
                   {formatDuration(record.lateMinutes)}
                   {record.lateCount > 1 && (
                     <span className="block font-normal text-muted-foreground">
-                      sáng {formatDuration(record.morning.lateMinutes)}, chiều {formatDuration(record.afternoon.lateMinutes)}
+                      {[
+                        record.morning.lateMinutes ? `sáng ${formatDuration(record.morning.lateMinutes)}` : null,
+                        record.afternoon.lateMinutes ? `chiều ${formatDuration(record.afternoon.lateMinutes)}` : null,
+                        record.evening?.lateMinutes ? `tối ${formatDuration(record.evening.lateMinutes)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </span>
                   )}
                 </span>

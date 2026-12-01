@@ -3,8 +3,11 @@ import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import type { DayRecord } from '@/features/my-timesheet/my-timesheet.types'
 import { formatDayMonth } from '@/lib/format'
 
-/** Giờ "HH:MM" của vào sáng, ra sáng, vào chiều, ra chiều; null = chưa có. */
-export type DayTimes = [string | null, string | null, string | null, string | null]
+/**
+ * Giờ "HH:MM" theo thứ tự vào sáng, ra sáng, vào chiều, ra chiều (và vào tối, ra tối ở chi tiết ngày); null = chưa có.
+ * Ô ngày của bảng (`BoardDay.times`) chỉ có 4 mốc, ca tối nằm riêng ở `BoardDay.evening`.
+ */
+export type DayTimes = (string | null)[]
 
 /** Một ô ngày của bảng: số tính công cùng cách tính với chốt công tháng. */
 export interface BoardDay {
@@ -14,10 +17,16 @@ export interface BoardDay {
   deviations: [number | null, number | null, number | null, number | null]
   /** Lượt quản lý đã bổ sung hoặc sửa (khác giờ chấm gốc), cùng thứ tự với `times`. */
   adjustedSlots: [boolean, boolean, boolean, boolean]
+  /** Ca tối (vào, ra), chỉ có khi ngày đó có giờ ca tối. */
+  evening?: {
+    times: [string | null, string | null]
+    deviations: [number | null, number | null]
+    adjustedSlots: [boolean, boolean]
+  }
   lateMinutes: number
-  /** Số ca đi muộn (0–2). */
+  /** Số ca đi muộn (0–3). */
   lateCount: number
-  /** Số ca chỉ có một mốc (0–2), hôm nay chưa tính. */
+  /** Số ca chỉ có một mốc (0–3); hôm nay chỉ tính ca không chấm bù được nữa. */
   missingCount: number
   /** Công máy: ca nào có chấm công (vào hoặc ra) được 0,5. */
   workdays: number
@@ -45,43 +54,97 @@ export interface AttendanceBoard {
 
 export interface BoardDayDetail extends BoardPerson {
   date: string
-  schedule: { morningStart: string; morningEnd: string; afternoonStart: string; afternoonEnd: string }
+  schedule: {
+    morningStart: string
+    morningEnd: string
+    afternoonStart: string
+    afternoonEnd: string
+    evening?: { start: string; end: string } | null
+  }
   record: DayRecord | null
+  /** Vào sáng, ra sáng, vào chiều, ra chiều. */
   times: DayTimes
   /** Giờ gốc khi đã bổ sung; null = giờ đang dùng là giờ chấm gốc. */
   original: DayTimes | null
+  /** Ca tối (vào, ra) và giờ gốc của nó, chỉ có khi ngày đó có giờ ca tối. */
+  evening?: { times: DayTimes; original: DayTimes | null }
   editable: boolean
   lockedReason: string | null
 }
 
-export const SLOT_KEYS = ['morningIn', 'morningOut', 'afternoonIn', 'afternoonOut'] as const
+export const SLOT_KEYS = ['morningIn', 'morningOut', 'afternoonIn', 'afternoonOut', 'eveningIn', 'eveningOut'] as const
 export type SlotKey = (typeof SLOT_KEYS)[number]
 
-export type AdjustInput = Record<SlotKey, string | null> & { note: string }
+/** Ca tối chỉ gửi khi bộ phận có ca tối (hoặc ngày đó có giờ ca tối); không gửi thì máy chủ giữ nguyên. */
+export type AdjustInput = Record<Exclude<SlotKey, 'eveningIn' | 'eveningOut'>, string | null> &
+  Partial<Record<'eveningIn' | 'eveningOut', string | null>> & { note: string }
 
-export const SLOT_NAMES = ['Vào sáng', 'Ra sáng', 'Vào chiều', 'Ra chiều'] as const
+export const SLOT_NAMES = ['Vào sáng', 'Ra sáng', 'Vào chiều', 'Ra chiều', 'Vào tối', 'Ra tối'] as const
 
-/** Lượt cùng ca với từng lượt: vào sáng ↔ ra sáng, vào chiều ↔ ra chiều. */
-const SLOT_PARTNER = [1, 0, 3, 2] as const
+/** Lượt cùng ca với từng lượt: vào sáng ↔ ra sáng, vào chiều ↔ ra chiều, vào tối ↔ ra tối. */
+const SLOT_PARTNER = [1, 0, 3, 2, 5, 4] as const
 
-/**
- * Lượt bị thiếu: ca có một mốc mà mốc còn lại trống. Chỉ xét ngày có thiếu chấm theo server,
- * nên hôm nay (còn đang chấm) và ngày vào sáng, ra chiều không chấm trưa không bị tô.
- */
-export function missingSlots(day: BoardDay): boolean[] {
-  if (!day.missingCount) return [false, false, false, false]
-  return day.times.map((t, i) => t === null && day.times[SLOT_PARTNER[i]] !== null)
+/** Giờ của lượt `slot` (0–5, 4 và 5 là ca tối) trong một ô ngày. */
+export function slotTimeOf(day: BoardDay | undefined, slot: number): string | null {
+  if (!day) return null
+  return slot < 4 ? (day.times[slot] ?? null) : (day.evening?.times[slot - 4] ?? null)
 }
 
-/** Lỗi thứ tự giờ "HH:MM" (vào sáng < ra sáng <= vào chiều < ra chiều), null nếu hợp lệ. */
+export function slotDeviationOf(day: BoardDay | undefined, slot: number): number {
+  if (!day) return 0
+  return (slot < 4 ? day.deviations[slot] : day.evening?.deviations[slot - 4]) ?? 0
+}
+
+export function slotAdjustedOf(day: BoardDay | undefined, slot: number): boolean {
+  if (!day) return false
+  return !!(slot < 4 ? day.adjustedSlots[slot] : day.evening?.adjustedSlots[slot - 4])
+}
+
+/**
+ * Bảng thêm dòng Tối cho nhân sự: bộ phận có ca tối (kể cả khi chưa ai chấm ca tối), hoặc tháng này có giờ ca tối
+ * (vd đã đổi sang bộ phận không có ca tối).
+ */
+export function hasEvening(row: Pick<BoardRow, 'days' | 'department'>, eveningDepartments?: ReadonlySet<string>): boolean {
+  return (!!row.department && !!eveningDepartments?.has(row.department.id)) || row.days.some((d) => !!d.evening)
+}
+
+/**
+ * Lượt bị thiếu (6 lượt): ca có một mốc mà mốc còn lại trống. Chỉ xét ngày có thiếu chấm theo server, nên ngày vào
+ * sáng, ra chiều không chấm trưa không bị tô. Hôm nay (cùng luật với server) lượt ra còn trống chỉ bị tô khi đã chấm
+ * ca sau, vì lúc đó không chấm bù được nữa; ca đang làm dở không bị tô.
+ */
+export function missingSlots(day: BoardDay, today: string): boolean[] {
+  if (!day.missingCount) return SLOT_PARTNER.map(() => false)
+  const live = day.date === today
+  return SLOT_PARTNER.map((partner, i) => {
+    if (slotTimeOf(day, i) !== null || slotTimeOf(day, partner) === null) return false
+    if (!live || i % 2 === 0) return true
+    return SLOT_PARTNER.some((_, later) => later > i && slotTimeOf(day, later) !== null)
+  })
+}
+
+const SHIFT_NAMES = ['sáng', 'chiều', 'tối']
+
+/**
+ * Lỗi thứ tự giờ "HH:MM" (vào < ra trong từng ca, ca sau từ giờ cuối của ca trước trở đi, bỏ qua mốc trống),
+ * null nếu hợp lệ. Nhận 4 mốc (sáng, chiều) hoặc 6 mốc (thêm ca tối). Cùng luật với backend.
+ */
 export function slotOrderError(times: DayTimes): string | null {
-  const [morningIn, morningOut, afternoonIn, afternoonOut] = times
-  if (morningIn && morningOut && morningIn >= morningOut) return 'Giờ ra ca sáng phải sau giờ vào ca sáng'
-  if (afternoonIn && afternoonOut && afternoonIn >= afternoonOut) return 'Giờ ra ca chiều phải sau giờ vào ca chiều'
-  const morningLast = morningOut ?? morningIn
-  const afternoonFirst = afternoonIn ?? afternoonOut
-  if (morningLast && afternoonFirst && morningLast > afternoonFirst) {
-    return 'Giờ của ca chiều phải từ giờ cuối của ca sáng trở đi'
+  const shifts = SHIFT_NAMES.slice(0, Math.ceil(times.length / 2)).map((name, i) => ({
+    name,
+    in: times[i * 2] ?? null,
+    out: times[i * 2 + 1] ?? null,
+  }))
+  for (const s of shifts) {
+    if (s.in && s.out && s.in >= s.out) return `Giờ ra ca ${s.name} phải sau giờ vào ca ${s.name}`
+  }
+  let previous: { name: string; last: string } | null = null
+  for (const s of shifts) {
+    const marks = [s.in, s.out].filter((t): t is string => !!t)
+    if (!marks.length) continue
+    const first = marks[0]
+    if (previous && previous.last > first) return `Giờ của ca ${s.name} phải từ giờ cuối của ca ${previous.name} trở đi`
+    previous = { name: s.name, last: marks[marks.length - 1] }
   }
   return null
 }

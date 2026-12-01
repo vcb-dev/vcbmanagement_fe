@@ -2,21 +2,32 @@ import { useMemo } from 'react'
 import { formatDayMonth, weekdayShort } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import { SLOT_NAMES, dayIndex, missingSlots, type BoardDay, type BoardRow } from './attendance-board.types'
+import {
+  SLOT_NAMES,
+  dayIndex,
+  missingSlots,
+  slotAdjustedOf,
+  slotDeviationOf,
+  slotTimeOf,
+  type BoardDay,
+  type BoardRow,
+} from './attendance-board.types'
 
 /** Cột tên co giãn, 4 cột giờ mỗi cột 52px: vừa "08:05" ở 13px và còn đủ chỗ cho tên ở khổ 360px. */
 const GRID = 'grid grid-cols-[minmax(0,1fr)_repeat(4,3.25rem)]'
+/** Có ca tối: 6 cột giờ, mỗi cột 44px (vẫn vừa "08:05"), tên còn khoảng 96px ở khổ 360px. */
+const GRID_EVENING = 'grid grid-cols-[minmax(0,1fr)_repeat(6,2.75rem)]'
 const HEAD = 'flex items-center justify-center border-l text-center'
 
 /** Một mốc giờ: muộn / về sớm tô cam, thiếu mốc thì "--:--" nền cam, không chấm thì chấm xám. */
 function Slot({ day, slot, missing }: { day: BoardDay | undefined; slot: number; missing: boolean }) {
-  const time = day?.times[slot] ?? null
-  const off = (day?.deviations[slot] ?? 0) > 0
+  const time = slotTimeOf(day, slot)
+  const off = slotDeviationOf(day, slot) > 0
   return (
     <span
       className={cn(
         'relative flex items-center justify-center border-l text-[13px] tabular-nums',
-        slot === 2 && 'border-l-foreground/20',
+        (slot === 2 || slot === 4) && 'border-l-foreground/20',
         missing && 'bg-amber-500/10',
       )}
     >
@@ -27,15 +38,15 @@ function Slot({ day, slot, missing }: { day: BoardDay | undefined; slot: number;
       ) : (
         <span className="size-1 rounded-full bg-muted-foreground/30" />
       )}
-      {day?.adjustedSlots[slot] && <i className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-sky-500" />}
+      {slotAdjustedOf(day, slot) && <i className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-sky-500" />}
     </span>
   )
 }
 
 function rowLabel(name: string, ymd: string, day: BoardDay | undefined, missing: boolean[]): string {
   const slots = SLOT_NAMES.map((slotName, i) => {
-    const time = day?.times[i]
-    if (time) return `${slotName} ${time}${(day?.deviations[i] ?? 0) > 0 ? (i % 2 === 0 ? ' (muộn)' : ' (về sớm)') : ''}`
+    const time = slotTimeOf(day, i)
+    if (time) return `${slotName} ${time}${slotDeviationOf(day, i) > 0 ? (i % 2 === 0 ? ' (muộn)' : ' (về sớm)') : ''}`
     return missing[i] ? `${slotName}: thiếu` : null
   }).filter(Boolean)
   return [`${name} · ${weekdayShort(ymd)} ${formatDayMonth(ymd)}`, slots.length ? slots.join(', ') : 'không chấm công', 'bấm để xem chi tiết'].join(' · ')
@@ -43,31 +54,42 @@ function rowLabel(name: string, ymd: string, day: BoardDay | undefined, missing:
 
 /**
  * Bảng chấm công trên điện thoại: một ngày, mỗi nhân sự một dòng với đủ 4 mốc (vào / ra ca sáng, vào / ra ca chiều),
+ * thêm vào / ra ca tối khi ngày đó có người chấm ca tối,
  * không phải vuốt ngang. Bấm cả dòng để xem chi tiết ngày đó hoặc bổ sung giờ.
  */
 export function BoardDayList({
   rows,
   date,
   today,
+  eveningDepartments,
   onSelect,
 }: {
   rows: BoardRow[]
   date: string
   today: string
+  /** Bộ phận có ca tối: đang xem nhân sự các bộ phận này thì có cột ca tối. */
+  eveningDepartments?: ReadonlySet<string>
   onSelect: (userId: string) => void
 }) {
   const items = useMemo(() => rows.map((row) => ({ row, day: dayIndex(row).get(date) })), [rows, date])
   const future = date > today
+  const evening = items.some(({ row, day }) => !!day?.evening || (!!row.department && !!eveningDepartments?.has(row.department.id)))
+  const grid = evening ? GRID_EVENING : GRID
+  const slots = evening ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]
 
   return (
     <div>
-      <div className={cn(GRID, 'grid-rows-[auto_auto] border-b border-b-foreground/20 bg-muted text-foreground')}>
+      <div className={cn(grid, 'grid-rows-[auto_auto] border-b border-b-foreground/20 bg-muted text-foreground')}>
         <div className="row-span-2 flex items-center px-3 text-sm font-semibold">Nhân sự</div>
         <div className={cn(HEAD, 'col-span-2 border-b py-1 text-xs font-semibold')}>Ca sáng</div>
         <div className={cn(HEAD, 'col-span-2 border-b border-l-foreground/20 py-1 text-xs font-semibold')}>Ca chiều</div>
-        {['Vào', 'Ra', 'Vào', 'Ra'].map((label, i) => (
-          <div key={i} className={cn(HEAD, 'py-0.5 text-[11px] font-medium text-muted-foreground', i === 2 && 'border-l-foreground/20')}>
-            {label}
+        {evening && <div className={cn(HEAD, 'col-span-2 border-b border-l-foreground/20 py-1 text-xs font-semibold')}>Ca tối</div>}
+        {slots.map((slot) => (
+          <div
+            key={slot}
+            className={cn(HEAD, 'py-0.5 text-[11px] font-medium text-muted-foreground', (slot === 2 || slot === 4) && 'border-l-foreground/20')}
+          >
+            {slot % 2 === 0 ? 'Vào' : 'Ra'}
           </div>
         ))}
       </div>
@@ -77,7 +99,7 @@ export function BoardDayList({
         <ul>
           {items.map(({ row, day }) => {
             const name = displayName(row.user)
-            const missing = day ? missingSlots(day) : [false, false, false, false]
+            const missing = day ? missingSlots(day, today) : slots.map(() => false)
             return (
               <li key={row.user.id}>
                 <button
@@ -85,7 +107,7 @@ export function BoardDayList({
                   onClick={() => onSelect(row.user.id)}
                   aria-label={rowLabel(name, date, day, missing)}
                   className={cn(
-                    GRID,
+                    grid,
                     'min-h-13 w-full border-b text-left transition-colors outline-none active:bg-muted',
                     'focus-visible:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                   )}
@@ -98,7 +120,7 @@ export function BoardDayList({
                       {row.department?.name ?? 'Chưa gán bộ phận'}
                     </span>
                   </span>
-                  {[0, 1, 2, 3].map((slot) => (
+                  {slots.map((slot) => (
                     <Slot key={slot} day={day} slot={slot} missing={missing[slot]} />
                   ))}
                 </button>
@@ -120,7 +142,7 @@ export function BoardDaySummary({ rows, date, today }: { rows: BoardRow[]; date:
     for (const row of rows) {
       const day = row.days.find((d) => d.date === date)
       if (!day) continue
-      if (day.times.some(Boolean)) punched += 1
+      if (day.times.some(Boolean) || day.evening?.times.some(Boolean)) punched += 1
       if (day.missingCount > 0) missing += 1
       if (day.lateCount > 0) late += 1
     }

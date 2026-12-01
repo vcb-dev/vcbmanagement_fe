@@ -1,7 +1,15 @@
 import type { User } from '@/features/auth/auth.types'
 import type { FaceMe } from '@/features/face/face.types'
 
-export type AttendanceSlot = 'morning_in' | 'morning_out' | 'afternoon_in' | 'afternoon_out' | 'overtime_in' | 'overtime_out'
+export type AttendanceSlot =
+  | 'morning_in'
+  | 'morning_out'
+  | 'afternoon_in'
+  | 'afternoon_out'
+  | 'evening_in'
+  | 'evening_out'
+  | 'overtime_in'
+  | 'overtime_out'
 export type ShiftKey = 'morning' | 'afternoon'
 
 export interface ShiftRecord {
@@ -31,10 +39,12 @@ export interface AttendanceRecord {
   workDate: string
   morning: ShiftRecord
   afternoon: ShiftRecord
+  /** Ca tối (bộ phận có ca tối). Bản ghi cũ không có. */
+  evening?: ShiftRecord | null
   workedMinutes: number | null
-  /** Tổng phút muộn của cả 2 ca. */
+  /** Tổng phút muộn của các ca. */
   lateMinutes: number
-  /** Số ca đi muộn trong ngày (0–2). */
+  /** Số ca đi muộn trong ngày (0–3). */
   lateCount: number
   earlyCount: number
   /** Tăng ca trong ngày. Không cộng vào công ca sáng/chiều. */
@@ -109,6 +119,8 @@ export const SLOT_LABEL: Record<AttendanceSlot, string> = {
   morning_out: 'Ra ca sáng',
   afternoon_in: 'Vào ca chiều',
   afternoon_out: 'Ra ca chiều',
+  evening_in: 'Vào ca tối',
+  evening_out: 'Ra ca tối',
   overtime_in: 'Vào tăng ca',
   overtime_out: 'Ra tăng ca',
 }

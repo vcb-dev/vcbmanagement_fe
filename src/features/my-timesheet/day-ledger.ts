@@ -14,7 +14,7 @@ export interface LedgerShift {
   lateMinutes: number
   lateLevel: number | null
   earlyMinutes: number
-  /** Thiếu giờ vào hoặc giờ ra (hôm nay chưa tính là thiếu). */
+  /** Thiếu giờ vào hoặc giờ ra (hôm nay chỉ tính ca không chấm bù được nữa, xem `isShiftMissing`). */
   missing: boolean
   /** Hôm nay đã vào nhưng chưa ra. */
   inProgress: boolean
@@ -86,7 +86,7 @@ export function ledgerDates(month: string, today: string): string[] {
   return daysOfMonth(month).filter((ymd) => ymd <= today)
 }
 
-function fullTimeShift(key: 'morning' | 'afternoon', shift: DayShift, record: DayRecord, window: LedgerShift['window'], live: boolean): LedgerShift {
+function fullTimeShift(key: WorkShift, shift: DayShift, record: DayRecord, window: LedgerShift['window'], live: boolean): LedgerShift {
   const has = !!(shift.inAt || shift.outAt)
   return {
     key,
@@ -97,20 +97,20 @@ function fullTimeShift(key: 'morning' | 'afternoon', shift: DayShift, record: Da
     lateMinutes: shift.lateMinutes ?? 0,
     lateLevel: shift.lateLevel,
     earlyMinutes: shift.earlyMinutes ?? 0,
-    missing: isShiftMissing(shift, record, live),
-    inProgress: live && !!shift.inAt && !shift.outAt,
+    missing: isShiftMissing(key, record, live),
+    inProgress: live && !!shift.inAt && !shift.outAt && !isShiftMissing(key, record, live),
     workedMinutes: shift.workedMinutes,
     entry: null,
   }
 }
 
 /**
- * Công máy của một ngày, cùng cách tính với BE: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công.
- * Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
+ * Công máy của một ngày, cùng cách tính với BE: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công,
+ * tối đa 1 công / ngày (bộ phận có ca tối làm 2 trong 3 ca). Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
  */
 export function machineWorkdays(record: DayRecord): number {
-  const half = (s: DayShift) => (s.inAt || s.outAt ? 0.5 : 0)
-  return half(record.morning) + half(record.afternoon)
+  const half = (s: DayShift | null | undefined) => (s && (s.inAt || s.outAt) ? 0.5 : 0)
+  return Math.min(1, half(record.morning) + half(record.afternoon) + half(record.evening))
 }
 
 function kindOf(shifts: LedgerShift[], ymd: string, isToday: boolean, noLunch: boolean): LedgerDayKind {
@@ -136,16 +136,30 @@ export function fullTimeLedger(
   const windows = {
     morning: { start: hhmm(schedule.morningStart), end: hhmm(schedule.morningEnd) },
     afternoon: { start: hhmm(schedule.afternoonStart), end: hhmm(schedule.afternoonEnd) },
+    evening: schedule.evening ? { start: hhmm(schedule.evening.start), end: hhmm(schedule.evening.end) } : null,
   }
   return dates.map((date) => {
     const record = records.get(date)
     const isToday = date === today
+    // Ca tối hiện khi bộ phận có ca tối, hoặc ngày đó có chấm ca tối (đổi bộ phận giữa tháng).
+    const eveningWindow = windows.evening ?? (record?.evening ? { start: 0, end: 0 } : null)
     const shifts: LedgerShift[] = record
       ? [
           fullTimeShift('morning', record.morning, record, windows.morning, isToday),
           fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday),
+          ...(eveningWindow
+            ? [
+                record.evening
+                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday)
+                  : emptyShift('evening', eveningWindow),
+              ]
+            : []),
         ]
-      : (['morning', 'afternoon'] as const).map((key) => emptyShift(key, windows[key]))
+      : [
+          emptyShift('morning', windows.morning),
+          emptyShift('afternoon', windows.afternoon),
+          ...(windows.evening ? [emptyShift('evening', windows.evening)] : []),
+        ]
     const noLunch = !!record && isWholeDayWithoutLunch(record)
     return {
       date,

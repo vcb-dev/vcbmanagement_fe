@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { useMe } from '@/features/auth/use-auth'
+import { AutoPush } from '@/features/notifications/AutoPush'
 import { AppSidebar } from './app-sidebar'
 import { InstallAppButton } from './install-app-button'
 import { InstallHint } from './install-hint'
@@ -92,6 +93,7 @@ export function AppLayout() {
           <div className="px-4 pt-3 md:hidden">
             <InstallHint />
           </div>
+          <AutoPush user={user} />
           <Suspense fallback={<PageFallback />}>
             <Outlet />
           </Suspense>

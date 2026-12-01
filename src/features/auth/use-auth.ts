@@ -4,8 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { authApi } from './auth.api'
 import type { User, UserRole } from './auth.types'
 
-export function homePath(role?: UserRole) {
-  return role === 'hr' || role === 'admin' ? '/overview' : '/attendance'
+/** Màn đầu tiên sau khi vào hệ thống: Chấm công, với mọi vai trò (từ 01/12/2026 ai cũng chấm công). */
+export function homePath(_role?: UserRole) {
+  return '/attendance'
 }
 
 export const ME_QUERY_KEY = ['auth', 'me'] as const

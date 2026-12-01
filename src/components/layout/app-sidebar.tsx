@@ -17,6 +17,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { canSeeAbsenceAlerts, useAbsenceAlertSummary } from '@/features/absence-alerts/use-absence-alerts'
 import { SLOT_LABEL } from '@/features/attendance/attendance.types'
 import { useAttendanceToday } from '@/features/attendance/use-attendance'
 import type { User } from '@/features/auth/auth.types'
@@ -24,7 +25,7 @@ import { homePath } from '@/features/auth/use-auth'
 import { useFeedbackCounts } from '@/features/feedbacks/use-feedbacks'
 import { useLeavePendingCount } from '@/features/leave-requests/use-leave-requests'
 import { formatTime } from '@/lib/format'
-import { isLeaveReviewer, isManagerRole } from '@/lib/user-display'
+import { SELF_SERVICE_ROLES, isLeaveReviewer, isManagerRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import { NAV_GROUPS } from './nav-items'
 import { NavUser } from './nav-user'
@@ -39,9 +40,14 @@ export function AppSidebar({ user }: { user: User }) {
   const isManagerOrAdmin = isManagerRole(user.role)
   const { data: feedbackCounts } = useFeedbackCounts(isManagerOrAdmin)
   const { data: leavePending } = useLeavePendingCount(isLeaveReviewer(user.role))
+  const { data: alertSummary } = useAbsenceAlertSummary()
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((item) => !item.roles || item.roles.includes(user.role)),
+    items: g.items.filter(
+      (item) =>
+        (!item.roles || item.roles.includes(user.role)) &&
+        (item.when !== 'absenceAlerts' || canSeeAbsenceAlerts(alertSummary)),
+    ),
   })).filter((g) => g.items.length > 0)
 
   return (
@@ -114,7 +120,7 @@ export function AppSidebar({ user }: { user: User }) {
       </SidebarContent>
 
       <SidebarFooter>
-        {user.role !== 'hr' && user.role !== 'admin' && <TodayWidget onNavigate={closeOnMobile} />}
+        {SELF_SERVICE_ROLES.includes(user.role) && <TodayWidget onNavigate={closeOnMobile} />}
         <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail />

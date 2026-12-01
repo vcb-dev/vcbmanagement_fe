@@ -4,7 +4,7 @@ import { rangeLabel, type WeekRange } from '@/features/attendance-board/attendan
 import { formatDuration } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, PERSON_RIGHT, SOFT_BOTTOM } from '@/lib/table-lines'
 import { cn } from '@/lib/utils'
-import { LATE_SHIFTS, lateTotal, type LateReportRow, type LateShift } from './late.types'
+import { lateTotal, shiftsOfRow, type LateReportRow, type LateShift } from './late.types'
 
 // Tiêu đề canh giữa hai chiều, chữ đậm; cột không thuộc nhóm gộp hai tầng để nằm giữa chiều cao header.
 const HEAD = cn(
@@ -21,7 +21,8 @@ const SUB = 'block text-[11px] leading-4 font-normal text-muted-foreground'
 const CELL = 'px-2.5 py-1.5 text-center tabular-nums whitespace-nowrap'
 const LAST = 'border-r-0'
 
-const rowBottom = (shift: LateShift) => (shift === 'morning' ? SOFT_BOTTOM : LINE_BOTTOM)
+/** Dòng cuối của một nhân sự kẻ đậm, các dòng trên kẻ nhạt. */
+const rowBottom = (last: boolean) => (last ? LINE_BOTTOM : SOFT_BOTTOM)
 
 function Value({ value, format = String }: { value: number; format?: (v: number) => string }) {
   return value === 0 ? (
@@ -35,10 +36,13 @@ function Value({ value, format = String }: { value: number; format?: (v: number)
 export function LateWeekSummaryTable({
   rows,
   weeks,
+  eveningDepartments,
   onSelectPerson,
 }: {
   rows: LateReportRow[]
   weeks: WeekRange[]
+  /** Bộ phận có ca tối: nhân sự các bộ phận này luôn có dòng Tối. */
+  eveningDepartments?: ReadonlySet<string>
   onSelectPerson: (row: LateReportRow) => void
 }) {
   const computed = useMemo(() => {
@@ -49,7 +53,7 @@ export function LateWeekSummaryTable({
     })
     return rows.map((row) => ({
       row,
-      byShift: { morning: totalsOf(row, 'morning'), afternoon: totalsOf(row, 'afternoon') },
+      byShift: { morning: totalsOf(row, 'morning'), afternoon: totalsOf(row, 'afternoon'), evening: totalsOf(row, 'evening') },
     }))
   }, [rows, weeks])
 
@@ -92,20 +96,20 @@ export function LateWeekSummaryTable({
         </thead>
         {computed.map(({ row, byShift }) => (
           <tbody key={row.user.id} className="group/row">
-            {LATE_SHIFTS.map((shift, s) => {
+            {shiftsOfRow(row, eveningDepartments).map((shift, s, list) => {
               const { perWeek, month } = byShift[shift.key]
-              const bottom = rowBottom(shift.key)
+              const bottom = rowBottom(s === list.length - 1)
               return (
                 <tr key={shift.key}>
                   {s === 0 && (
                     <>
                       <PersonCell
                         person={row}
-                        rowSpan={2}
+                        rowSpan={list.length}
                         className={cn(LINE_BOTTOM, PERSON_RIGHT)}
                         onClick={() => onSelectPerson(row)}
                       />
-                      <DepartmentCell person={row} rowSpan={2} className={LINE_BOTTOM} />
+                      <DepartmentCell person={row} rowSpan={list.length} className={LINE_BOTTOM} />
                     </>
                   )}
                   <th

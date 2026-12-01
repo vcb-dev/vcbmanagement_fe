@@ -45,7 +45,7 @@ const EMPTY: SlotView = { time: '–', state: 'empty', caption: null, tone: 'mut
 const SLOT_OF: Record<WorkShift, [AttendanceSlot, AttendanceSlot] | null> = {
   morning: ['morning_in', 'morning_out'],
   afternoon: ['afternoon_in', 'afternoon_out'],
-  evening: null,
+  evening: ['evening_in', 'evening_out'],
 }
 
 /** Lượt quản lý đã bổ sung hoặc sửa: giờ đang dùng khác lượt chấm gốc (lượt gốc nằm ở `punches`). */

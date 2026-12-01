@@ -26,6 +26,7 @@ import { buildDayCsv, buildWeekCsv } from '@/features/attendance-board/board-exp
 import { useAttendanceBoard } from '@/features/attendance-board/use-attendance-board'
 import { WeekRangePicker } from '@/features/attendance-board/WeekRangePicker'
 import { WeeklySummaryTable } from '@/features/attendance-board/WeeklySummaryTable'
+import { eveningDepartmentIds } from '@/features/departments/departments.types'
 import { useDepartments } from '@/features/departments/use-departments'
 import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import { useMediaQuery } from '@/hooks/use-media-query'
@@ -102,6 +103,7 @@ export function AttendanceBoardPage() {
 
   const { data: board, isPending, isError, error, refetch, isFetching, dataUpdatedAt } = useAttendanceBoard(month)
   const { data: departments = [] } = useDepartments()
+  const eveningDepartments = useMemo(() => eveningDepartmentIds(departments), [departments])
   const rows = useMemo(() => board?.rows ?? [], [board])
   const weeks = useMemo(() => weeksOfMonth(month), [month])
   const days = useMemo(() => (mode === 'week' ? daysOfMonth(month) : rangeDays(month, weeks, range)), [mode, month, weeks, range])
@@ -291,6 +293,7 @@ export function AttendanceBoardPage() {
             rows={pageRows}
             date={activeDay}
             today={today}
+            eveningDepartments={eveningDepartments}
             onSelect={(userId) => setSelected({ userId, date: activeDay })}
           />
         ) : (
@@ -298,6 +301,7 @@ export function AttendanceBoardPage() {
             rows={pageRows}
             days={days}
             today={today}
+            eveningDepartments={eveningDepartments}
             onSelectDay={(userId, date) => setSelected({ userId, date })}
             onSelectPerson={selectPerson}
           />

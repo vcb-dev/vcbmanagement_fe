@@ -46,6 +46,8 @@ function TeamBoard() {
   const today = todayYmd()
   const [date, setDate] = useState(today)
   const { data, isPending } = useAttendanceDaily(date)
+  // Cột ca tối chỉ hiện khi trong ngày có người chấm ca tối (bộ phận có ca tối).
+  const showEvening = !!data?.rows.some(({ record }) => record?.evening?.inAt || record?.evening?.outAt)
   const s = data?.summary
 
   return (
@@ -91,6 +93,7 @@ function TeamBoard() {
                 <TableHead className="hidden sm:table-cell">Vai trò</TableHead>
                 <TableHead>Ca sáng</TableHead>
                 <TableHead>Ca chiều</TableHead>
+                {showEvening && <TableHead>Ca tối</TableHead>}
                 <TableHead>Số giờ</TableHead>
                 <TableHead>Trạng thái</TableHead>
                 <TableHead>Ảnh</TableHead>
@@ -113,6 +116,11 @@ function TeamBoard() {
                   </TableCell>
                   <TableCell>{record ? <ShiftTimes shift={record.morning} /> : <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell>{record ? <ShiftTimes shift={record.afternoon} /> : <span className="text-muted-foreground">—</span>}</TableCell>
+                  {showEvening && (
+                    <TableCell>
+                      {record?.evening ? <ShiftTimes shift={record.evening} /> : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                  )}
                   <TableCell className="tabular-nums">{formatDuration(record?.workedMinutes)}</TableCell>
                   <TableCell>
                     <AttendanceStatus record={record} live={date === today} />

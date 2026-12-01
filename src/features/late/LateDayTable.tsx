@@ -12,7 +12,7 @@ import { formatDayMonth, formatDuration, weekdayShort } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, SOFT_BOTTOM } from '@/lib/table-lines'
 import { displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import { LATE_SHIFTS, SHIFT_LABEL, lateByShift, lateTotal, type LateReportRow, type LateShift } from './late.types'
+import { SHIFT_LABEL, lateByShift, lateTotal, shiftsOfRow, type LateReportRow, type LateShift } from './late.types'
 
 // Tiêu đề canh giữa hai chiều, chữ đậm. Mọi ô header có nền đặc để ô dính trái che được các cột cuộn ngang bên dưới.
 const HEAD = cn(
@@ -24,7 +24,8 @@ const DAY_COL = 'min-w-12'
 const TOTAL_COL = 'min-w-18'
 
 /** Dòng Sáng kẻ nhạt bên dưới để hai dòng của một người liền một khối, dòng Chiều kẻ đậm để tách người. */
-const rowBottom = (shift: LateShift) => (shift === 'morning' ? SOFT_BOTTOM : LINE_BOTTOM)
+/** Dòng cuối của một nhân sự kẻ đậm, các dòng trên kẻ nhạt. */
+const rowBottom = (last: boolean) => (last ? LINE_BOTTOM : SOFT_BOTTOM)
 
 function Total({ value, format = String }: { value: number; format?: (v: number) => string }) {
   return value === 0 ? <span className="text-muted-foreground/60">–</span> : <span className="font-semibold">{format(value)}</span>
@@ -36,15 +37,18 @@ function LateCell({
   ymd,
   shift,
   minutes,
+  last,
   today,
 }: {
   name: string
   ymd: string
   shift: LateShift
   minutes: number | undefined
+  /** Dòng cuối của nhân sự (kẻ đậm). */
+  last: boolean
   today: string
 }) {
-  const className = cn(DAY_COL, 'h-7.5 px-1 text-center text-[13px] tabular-nums', LINE_RIGHT, rowBottom(shift))
+  const className = cn(DAY_COL, 'h-7.5 px-1 text-center text-[13px] tabular-nums', LINE_RIGHT, rowBottom(last))
   const sunday = weekdayShort(ymd) === 'CN' && SUNDAY
   if (ymd > today) return <td className={cn(className, sunday)} />
   const title = `${name} · ${weekdayShort(ymd)} ${formatDayMonth(ymd)} · ${SHIFT_LABEL[shift]}: ${
@@ -69,11 +73,14 @@ export function LateDayTable({
   rows,
   days,
   today,
+  eveningDepartments,
   onSelectPerson,
 }: {
   rows: LateReportRow[]
   days: string[]
   today: string
+  /** Bộ phận có ca tối: nhân sự các bộ phận này luôn có dòng Tối. */
+  eveningDepartments?: ReadonlySet<string>
   onSelectPerson: (row: LateReportRow) => void
 }) {
   const computed = useMemo(() => {
@@ -84,6 +91,7 @@ export function LateDayTable({
       totals: {
         morning: lateTotal(row.events, inRange, 'morning'),
         afternoon: lateTotal(row.events, inRange, 'afternoon'),
+        evening: lateTotal(row.events, inRange, 'evening'),
       },
     }))
   }, [rows, days])
@@ -127,12 +135,12 @@ export function LateDayTable({
           const name = displayName(row.user)
           return (
             <tbody key={row.user.id} className="group/row">
-              {LATE_SHIFTS.map((shift, s) => (
+              {shiftsOfRow(row, eveningDepartments).map((shift, s, list) => (
                 <tr key={shift.key}>
                   {s === 0 && (
                     <>
-                      <PersonCell person={row} rowSpan={2} className={LINE_BOTTOM} onClick={() => onSelectPerson(row)} />
-                      <DepartmentCell person={row} rowSpan={2} className={LINE_BOTTOM} />
+                      <PersonCell person={row} rowSpan={list.length} className={LINE_BOTTOM} onClick={() => onSelectPerson(row)} />
+                      <DepartmentCell person={row} rowSpan={list.length} className={LINE_BOTTOM} />
                     </>
                   )}
                   <th
@@ -140,7 +148,7 @@ export function LateDayTable({
                     className={cn(
                       SHIFT_COL,
                       LINE_RIGHT,
-                      rowBottom(shift.key),
+                      rowBottom(s === list.length - 1),
                       'z-1 bg-card px-1 text-center text-[11px] font-medium text-muted-foreground group-hover/row:bg-muted',
                     )}
                   >
@@ -153,13 +161,14 @@ export function LateDayTable({
                       ymd={ymd}
                       shift={shift.key}
                       minutes={byShift[shift.key].get(ymd)}
+                      last={s === list.length - 1}
                       today={today}
                     />
                   ))}
-                  <td className={cn(TOTAL_COL, LINE_RIGHT, rowBottom(shift.key), 'px-2 text-center tabular-nums')}>
+                  <td className={cn(TOTAL_COL, LINE_RIGHT, rowBottom(s === list.length - 1), 'px-2 text-center tabular-nums')}>
                     <Total value={totals[shift.key].count} />
                   </td>
-                  <td className={cn(TOTAL_COL, rowBottom(shift.key), 'px-2 text-center whitespace-nowrap tabular-nums')}>
+                  <td className={cn(TOTAL_COL, rowBottom(s === list.length - 1), 'px-2 text-center whitespace-nowrap tabular-nums')}>
                     <Total value={totals[shift.key].minutes} format={formatDuration} />
                   </td>
                 </tr>
