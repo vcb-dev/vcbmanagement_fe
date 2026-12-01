@@ -117,11 +117,11 @@ function fullTimeShift(
 
 /**
  * Công máy của một ngày, cùng cách tính với BE: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công,
- * tối đa 1 công / ngày (bộ phận có ca tối làm 2 trong 3 ca). Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
+ * tối đa 1,5 công / ngày. Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
  */
 export function machineWorkdays(record: DayRecord): number {
   const half = (s: DayShift | null | undefined) => (s && (s.inAt || s.outAt) ? 0.5 : 0)
-  return Math.min(1, half(record.morning) + half(record.afternoon) + half(record.evening))
+  return Math.min(1.5, half(record.morning) + half(record.afternoon) + half(record.evening))
 }
 
 function kindOf(shifts: LedgerShift[], ymd: string, isToday: boolean, noLunch: boolean): LedgerDayKind {

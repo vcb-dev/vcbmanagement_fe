@@ -239,7 +239,7 @@ export function ClockCard({ className }: { className?: string }) {
                 <>Đã check in và check out tăng ca hôm nay.</>
               ) : (
                 <>
-                  Bạn đã chấm công đủ 2 ca hôm nay. <span className="text-muted-foreground">Còn tăng ca thì chuyển sang mục Tăng ca.</span>
+                  Bạn đã chấm công đủ ca hôm nay. <span className="text-muted-foreground">Còn tăng ca thì chuyển sang mục Tăng ca.</span>
                 </>
               )}
             </p>
