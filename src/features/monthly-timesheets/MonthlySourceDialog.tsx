@@ -30,7 +30,7 @@ export function MonthlySourceDialog({ onClose }: { onClose: () => void }) {
           <li>Không có bước chốt riêng: bảng luôn theo chấm công mới nhất và tự tải lại mỗi 30 giây.</li>
           <li>
             Ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công. Ca chỉ có một mốc vẫn được tính công nhưng ghi là một lần
-            thiếu in/out, trừ hôm nay.
+            thiếu in/out. Hôm nay chỉ tính ca không chấm bù được nữa (vd đã vào ca chiều mà chưa ra ca sáng).
           </li>
           <li>Xin phép và tăng ca ghi riêng, không cộng vào tổng công.</li>
         </ul>

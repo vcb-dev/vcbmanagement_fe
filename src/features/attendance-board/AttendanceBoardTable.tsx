@@ -144,7 +144,7 @@ function SlotCell({
   if (ymd > today) return <td className={cn(SLOT_COL, SLOT_HEIGHT, border, sunday && SUNDAY)} />
 
   const time = slotTimeOf(day, slot)
-  const missing = !!day && missingSlots(day)[slot]
+  const missing = !!day && missingSlots(day, today)[slot]
   const off = slotDeviationOf(day, slot) > 0
   const title = slotTitle(name, ymd, slot, day, missing, ymd === today)
   return (

@@ -99,7 +99,7 @@ export function BoardDayList({
         <ul>
           {items.map(({ row, day }) => {
             const name = displayName(row.user)
-            const missing = day ? missingSlots(day) : slots.map(() => false)
+            const missing = day ? missingSlots(day, today) : slots.map(() => false)
             return (
               <li key={row.user.id}>
                 <button

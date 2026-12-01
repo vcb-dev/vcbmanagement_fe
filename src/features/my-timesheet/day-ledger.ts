@@ -14,7 +14,7 @@ export interface LedgerShift {
   lateMinutes: number
   lateLevel: number | null
   earlyMinutes: number
-  /** Thiếu giờ vào hoặc giờ ra (hôm nay chưa tính là thiếu). */
+  /** Thiếu giờ vào hoặc giờ ra (hôm nay chỉ tính ca không chấm bù được nữa, xem `isShiftMissing`). */
   missing: boolean
   /** Hôm nay đã vào nhưng chưa ra. */
   inProgress: boolean
@@ -97,8 +97,8 @@ function fullTimeShift(key: WorkShift, shift: DayShift, record: DayRecord, windo
     lateMinutes: shift.lateMinutes ?? 0,
     lateLevel: shift.lateLevel,
     earlyMinutes: shift.earlyMinutes ?? 0,
-    missing: isShiftMissing(shift, record, live),
-    inProgress: live && !!shift.inAt && !shift.outAt,
+    missing: isShiftMissing(key, record, live),
+    inProgress: live && !!shift.inAt && !shift.outAt && !isShiftMissing(key, record, live),
     workedMinutes: shift.workedMinutes,
     entry: null,
   }

@@ -34,7 +34,7 @@ export function BoardSourceDialog({ board, onClose }: { board: AttendanceBoard; 
             Ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công, quên một mốc vẫn được tính công. Cùng cách tính với Chốt
             công tháng.
           </li>
-          <li>Ca chỉ có một mốc tính là một lần thiếu chấm, trừ hôm nay. Mỗi ca vào sau giờ ca của bộ phận là một lần đi muộn.</li>
+          <li>Ca chỉ có một mốc tính là một lần thiếu chấm; hôm nay chỉ tính ca không chấm bù được nữa (vd đã vào ca chiều mà chưa ra ca sáng). Mỗi ca vào sau giờ ca của bộ phận là một lần đi muộn.</li>
           <li>
             Quản lý bổ sung hoặc sửa giờ cho ngày đã qua, bắt buộc ghi chú. Giờ gốc vẫn được giữ và khôi phục được; không ai
             tự sửa công của chính mình.

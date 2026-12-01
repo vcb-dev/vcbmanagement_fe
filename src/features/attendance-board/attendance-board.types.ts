@@ -26,7 +26,7 @@ export interface BoardDay {
   lateMinutes: number
   /** Số ca đi muộn (0–3). */
   lateCount: number
-  /** Số ca chỉ có một mốc (0–3), hôm nay chưa tính. */
+  /** Số ca chỉ có một mốc (0–3); hôm nay chỉ tính ca không chấm bù được nữa. */
   missingCount: number
   /** Công máy: ca nào có chấm công (vào hoặc ra) được 0,5. */
   workdays: number
@@ -109,12 +109,18 @@ export function hasEvening(row: Pick<BoardRow, 'days' | 'department'>, eveningDe
 }
 
 /**
- * Lượt bị thiếu (6 lượt): ca có một mốc mà mốc còn lại trống. Chỉ xét ngày có thiếu chấm theo server,
- * nên hôm nay (còn đang chấm) và ngày vào sáng, ra chiều không chấm trưa không bị tô.
+ * Lượt bị thiếu (6 lượt): ca có một mốc mà mốc còn lại trống. Chỉ xét ngày có thiếu chấm theo server, nên ngày vào
+ * sáng, ra chiều không chấm trưa không bị tô. Hôm nay (cùng luật với server) lượt ra còn trống chỉ bị tô khi đã chấm
+ * ca sau, vì lúc đó không chấm bù được nữa; ca đang làm dở không bị tô.
  */
-export function missingSlots(day: BoardDay): boolean[] {
+export function missingSlots(day: BoardDay, today: string): boolean[] {
   if (!day.missingCount) return SLOT_PARTNER.map(() => false)
-  return SLOT_PARTNER.map((partner, i) => slotTimeOf(day, i) === null && slotTimeOf(day, partner) !== null)
+  const live = day.date === today
+  return SLOT_PARTNER.map((partner, i) => {
+    if (slotTimeOf(day, i) !== null || slotTimeOf(day, partner) === null) return false
+    if (!live || i % 2 === 0) return true
+    return SLOT_PARTNER.some((_, later) => later > i && slotTimeOf(day, later) !== null)
+  })
 }
 
 const SHIFT_NAMES = ['sáng', 'chiều', 'tối']

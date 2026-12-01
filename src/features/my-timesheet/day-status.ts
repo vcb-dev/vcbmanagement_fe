@@ -25,10 +25,25 @@ export function isWholeDayWithoutLunch(r: AttendanceRecord): boolean {
   return !!r.morning.inAt && !!r.afternoon.outAt && !r.morning.outAt && !r.afternoon.inAt
 }
 
-/** Ca chỉ có một trong hai mốc. Hôm nay còn đang làm nên chưa tính là thiếu. */
-export function isShiftMissing(shift: ShiftRecord, record: AttendanceRecord, live: boolean): boolean {
-  if (live || isWholeDayWithoutLunch(record)) return false
-  return !shift.inAt !== !shift.outAt
+type ShiftKey = 'morning' | 'afternoon' | 'evening'
+const SHIFT_ORDER: readonly ShiftKey[] = ['morning', 'afternoon', 'evening']
+
+const shiftOf = (record: AttendanceRecord, key: ShiftKey): ShiftRecord | null =>
+  key === 'evening' ? (record.evening ?? null) : record[key]
+
+/**
+ * Ca chỉ có một trong hai mốc (cùng luật với BE `missingPunchCount`). Hôm nay (`live`) chỉ tính ca không chấm bù
+ * được nữa: có giờ ra mà không có giờ vào, hoặc có giờ vào mà đã chấm ca sau (vd đã vào ca chiều mà chưa ra ca sáng).
+ * Ca đang làm dở chưa tính là thiếu.
+ */
+export function isShiftMissing(key: ShiftKey, record: AttendanceRecord, live: boolean): boolean {
+  const shift = shiftOf(record, key)
+  if (!shift || isWholeDayWithoutLunch(record) || !shift.inAt === !shift.outAt) return false
+  if (!live || !shift.inAt) return true
+  return SHIFT_ORDER.slice(SHIFT_ORDER.indexOf(key) + 1).some((k) => {
+    const later = shiftOf(record, k)
+    return !!(later?.inAt || later?.outAt)
+  })
 }
 
 export function dayKind(record: AttendanceRecord | undefined, live: boolean): DayKind {
@@ -36,9 +51,9 @@ export function dayKind(record: AttendanceRecord | undefined, live: boolean): Da
   if (isWholeDayWithoutLunch(record)) return 'full'
   const evening = record.evening ?? null
   if (
-    isShiftMissing(record.morning, record, live) ||
-    isShiftMissing(record.afternoon, record, live) ||
-    (evening && isShiftMissing(evening, record, live))
+    isShiftMissing('morning', record, live) ||
+    isShiftMissing('afternoon', record, live) ||
+    isShiftMissing('evening', record, live)
   ) {
     return 'missing'
   }

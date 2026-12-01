@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { formatDuration, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { isShiftMissing } from '@/features/my-timesheet/day-status'
 import type { AttendanceRecord, ShiftRecord } from './attendance.types'
 
 const STYLES = {
@@ -43,10 +44,19 @@ export function AttendanceStatus({
   const { morning, afternoon } = record
   const evening = record.evening ?? null
   const earlyMinutes = (morning.earlyMinutes ?? 0) + (afternoon.earlyMinutes ?? 0) + (evening?.earlyMinutes ?? 0)
-  const open = isOpen(morning) || isOpen(afternoon) || (!!evening && isOpen(evening))
-  // Ngày cũ không chấm trưa (morning vào + afternoon ra) vẫn là một ngày đủ, không tính quên chấm.
-  const missingOut =
-    !live && (isOpen(afternoon) || (isOpen(morning) && !afternoon.outAt) || (!!evening && isOpen(evening)))
+  // Ca có giờ vào, chưa ra: thiếu giờ ra khi là ngày cũ, hoặc hôm nay đã chấm ca sau (không chấm bù được nữa).
+  // Không chấm trưa (vào sáng + ra chiều) vẫn là một ngày đủ, không tính quên chấm.
+  const forgot = {
+    morning: isOpen(morning) && isShiftMissing('morning', record, live),
+    afternoon: isOpen(afternoon) && isShiftMissing('afternoon', record, live),
+    evening: !!evening && isOpen(evening) && isShiftMissing('evening', record, live),
+  }
+  const missingOut = forgot.morning || forgot.afternoon || forgot.evening
+  // Đang làm việc: còn ca đã vào, chưa ra mà lượt ra vẫn chấm được.
+  const open =
+    (isOpen(morning) && !forgot.morning) ||
+    (isOpen(afternoon) && !forgot.afternoon) ||
+    (!!evening && isOpen(evening) && !forgot.evening)
 
   return (
     <div className="flex flex-wrap gap-1.5">
