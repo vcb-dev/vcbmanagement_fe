@@ -1,0 +1,345 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, FileClock, Loader2, UserRound } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import type { AlertShift, MissedKind, PendingAlert, PendingReminder } from '@/features/absence-alerts/absence-alerts.types'
+import {
+  PENDING_ACK_KEY,
+  PENDING_NOTICES_KEY,
+  useAcknowledgeNotices,
+  usePendingNotices,
+} from '@/features/absence-alerts/use-pending-notices'
+import { useMe } from '@/features/auth/use-auth'
+import type { LeaveNotifications } from '@/features/leave-requests/leave-requests.types'
+import {
+  LEAVE_NOTIFICATIONS_KEY,
+  useLeaveNotifications,
+  useMarkLeaveResultsSeen,
+} from '@/features/leave-requests/use-leave-requests'
+import { getApiErrorMessage } from '@/lib/api-client'
+import { formatDateTime } from '@/lib/format'
+import { STAFF_ROLES } from '@/lib/user-display'
+import { cn } from '@/lib/utils'
+
+const SHIFT: Record<AlertShift, string> = { morning: 'ca sáng', afternoon: 'ca chiều', evening: 'ca tối' }
+const ACTION: Record<MissedKind, string> = { check_in: 'check-in', check_out: 'check-out' }
+/** Thông báo đẩy mở app với tham số này (BE: NOTICE_URL, resultNotice) để bật sẵn khung thông báo. */
+const OPEN_PARAM = 'notifications'
+/** Thao tác của chính chuông: không cần tự làm mới thêm lần nữa sau đó. */
+const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], 'leave-results-seen'])
+
+/** "chưa check-in ca sáng" khi còn chấm bù được, "không check-out ca tối" khi đã hết giờ (giống nội dung thông báo đẩy). */
+function missedText(i: { kind: MissedKind; shift: AlertShift; open: boolean }) {
+  return `${i.open ? 'chưa' : 'không'} ${ACTION[i.kind]} ${SHIFT[i.shift]}`
+}
+
+const dueLabel = (i: { kind: MissedKind; due: string }) => `${i.kind === 'check_in' ? 'Giờ vào' : 'Giờ ra'} ${i.due}`
+
+type LeaveReview = LeaveNotifications['toReview']['items'][number]
+type LeaveResult = LeaveNotifications['decided'][number]
+
+/**
+ * Chuông thông báo ở góc trên, mọi vai trò. Số trên chuông là mọi việc đang chờ người dùng:
+ * - Chấm công của bạn: chưa check-in / quên check-out (nhắc lại mỗi 5 phút tới khi bấm Đã nhận).
+ * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, chưa bấm Đã xem.
+ * - Đơn chờ bạn duyệt: hết khi duyệt hoặc từ chối đơn (người duyệt; thay huy hiệu cũ trên menu).
+ * - Nhân sự thiếu chấm công: người mình quản lý (HR / admin: người chưa có quản lý), nhắc lại mỗi 10 phút.
+ * Tự làm mới mỗi phút, khi có thông báo đẩy mới (service worker báo về) và sau mỗi thao tác thành công (vd vừa chấm công).
+ */
+export function NotificationBell({ className }: { className?: string }) {
+  const queryClient = useQueryClient()
+  const { data: punch } = usePendingNotices(true)
+  const { data: leave } = useLeaveNotifications()
+  const ack = useAcknowledgeNotices()
+  const seen = useMarkLeaveResultsSeen()
+  const [params, setParams] = useSearchParams()
+  // Mở app từ thông báo đẩy (service worker tải lại trang với ?notifications=1): bật sẵn khung để bấm Đã nhận,
+  // vì iPhone không có nút trên thông báo.
+  const [open, setOpen] = useState(() => params.has(OPEN_PARAM))
+
+  useEffect(() => {
+    if (!params.has(OPEN_PARAM)) return
+    const next = new URLSearchParams(params)
+    next.delete(OPEN_PARAM)
+    setParams(next, { replace: true })
+  }, [params, setParams])
+
+  useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: PENDING_NOTICES_KEY })
+      void queryClient.invalidateQueries({ queryKey: LEAVE_NOTIFICATIONS_KEY })
+    }
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: unknown } | null)?.type === 'vcb-notice') refresh()
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    // Chấm công / gửi đơn / duyệt đơn xong thì việc đang chờ có thể đã hết: hỏi lại ngay, không chờ tới phút sau.
+    const unsubscribe = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type === 'updated' && event.action.type === 'success' && !OWN_MUTATIONS.has(event.mutation.options.mutationKey?.[0])) {
+        refresh()
+      }
+    })
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onMessage)
+      unsubscribe()
+    }
+  }, [queryClient])
+
+  const reminders = punch?.reminders ?? []
+  const alerts = punch?.alerts ?? []
+  const results = leave?.decided ?? []
+  const reviews = leave?.toReview.items ?? []
+  const reviewTotal = leave?.toReview.total ?? 0
+  const ackable = reminders.length + alerts.length + results.length
+  const count = ackable + reviewTotal
+  const busyIds = new Set([
+    ...(ack.isPending ? [...(ack.variables?.reminderIds ?? []), ...(ack.variables?.alertIds ?? [])] : []),
+    ...(seen.isPending ? (seen.variables ?? results.map((r) => r.id)) : []),
+  ])
+  const onError = (err: unknown) => toast.error(getApiErrorMessage(err))
+  const acknowledge = (input: { reminderIds?: string[]; alertIds?: string[] }) => ack.mutate(input, { onError })
+  const markSeen = (ids?: string[]) => seen.mutate(ids, { onError })
+  const close = () => setOpen(false)
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn('relative rounded-full', className)}
+          aria-label={count ? `Thông báo: ${count} việc đang chờ` : 'Thông báo'}
+        >
+          <Bell className="size-4" />
+          {count > 0 && (
+            <span
+              aria-hidden
+              className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white tabular-nums ring-2 ring-background md:-top-0.5 md:-right-0.5"
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={8} collisionPadding={8} className="flex w-[min(24rem,calc(100vw-1rem))] flex-col p-0">
+        <div className="flex min-h-12 items-center justify-between gap-2 border-b px-4 py-2">
+          <h2 className="text-sm font-semibold">Thông báo</h2>
+          {ackable > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-primary pointer-coarse:h-11"
+              disabled={ack.isPending || seen.isPending}
+              onClick={() => {
+                if (reminders.length || alerts.length) {
+                  acknowledge({ reminderIds: reminders.map((r) => r.id), alertIds: alerts.map((a) => a.id) })
+                }
+                if (results.length) markSeen()
+              }}
+            >
+              <Check data-icon="inline-start" />
+              Đã nhận tất cả
+            </Button>
+          )}
+        </div>
+        <div className="max-h-[min(30rem,calc(100dvh-7rem))] overflow-y-auto overscroll-contain">
+          {count === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-muted-foreground">
+              <BellOff className="size-5" />
+              Không có thông báo nào.
+            </div>
+          ) : (
+            <>
+              {reminders.length > 0 && (
+                <Section title="Chấm công của bạn" hint="Nhắc lại mỗi 5 phút tới khi bạn chấm công hoặc bấm Đã nhận.">
+                  {reminders.map((r) => (
+                    <ReminderRow key={r.id} item={r} busy={busyIds.has(r.id)} onAck={() => acknowledge({ reminderIds: [r.id] })} onNavigate={close} />
+                  ))}
+                </Section>
+              )}
+              {results.length > 0 && (
+                <Section title="Đơn xin phép của bạn">
+                  {results.map((r) => (
+                    <ResultRow key={r.id} item={r} busy={busyIds.has(r.id)} onSeen={() => markSeen([r.id])} />
+                  ))}
+                </Section>
+              )}
+              {reviewTotal > 0 && (
+                <Section title="Đơn chờ bạn duyệt" hint="Hết khi bạn duyệt hoặc từ chối đơn.">
+                  {reviews.map((r) => (
+                    <ReviewRow key={r.id} item={r} onNavigate={close} />
+                  ))}
+                  {reviewTotal > reviews.length && (
+                    <li className="px-4 py-3 text-sm">
+                      <Link to="/leave-requests?status=pending" onClick={close} className="font-medium text-primary hover:underline">
+                        Xem cả {reviewTotal} đơn chờ duyệt
+                      </Link>
+                    </li>
+                  )}
+                </Section>
+              )}
+              {alerts.length > 0 && (
+                <Section title="Nhân sự thiếu chấm công" hint="Nhắc lại mỗi 10 phút tới khi bạn bấm Đã nhận hoặc nhân sự chấm công.">
+                  {alerts.map((a) => (
+                    <AlertRow key={a.id} item={a} busy={busyIds.has(a.id)} onAck={() => acknowledge({ alertIds: [a.id] })} />
+                  ))}
+                </Section>
+              )}
+            </>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="border-b last:border-b-0">
+      <div className="px-4 pt-3 pb-1">
+        <h3 className="text-xs font-semibold text-muted-foreground uppercase">{title}</h3>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      <ul className="divide-y">{children}</ul>
+    </section>
+  )
+}
+
+function ReminderRow({
+  item,
+  busy,
+  onAck,
+  onNavigate,
+}: {
+  item: PendingReminder
+  busy: boolean
+  onAck: () => void
+  onNavigate: () => void
+}) {
+  const { pathname } = useLocation()
+  const { data: me } = useMe()
+  // Trang đơn xin phép chỉ có ở nhân viên / trưởng nhóm (HR cũng được nhắc nhưng gửi đơn ở chỗ khác).
+  const canRequest = !!me && STAFF_ROLES.includes(me.role)
+  return (
+    <Row
+      icon={<BellRing className="size-4" />}
+      title={<span className="font-medium">Bạn {missedText(item)}</span>}
+      meta={`${dueLabel(item)} · đã nhắc ${item.sentCount} lần`}
+      extra={
+        item.open && pathname !== '/attendance' ? (
+          <Link to="/attendance" onClick={onNavigate} className="text-xs font-medium text-primary hover:underline">
+            Chấm công ngay
+          </Link>
+        ) : canRequest && item.kind === 'check_in' && !item.open ? (
+          <Link to="/my-leave-requests" onClick={onNavigate} className="text-xs font-medium text-primary hover:underline">
+            Gửi đơn xin phép
+          </Link>
+        ) : null
+      }
+      action={<AckButton busy={busy} onClick={onAck} />}
+    />
+  )
+}
+
+function ResultRow({ item, busy, onSeen }: { item: LeaveResult; busy: boolean; onSeen: () => void }) {
+  const approved = item.status === 'approved'
+  return (
+    <Row
+      tone={approved ? 'success' : 'danger'}
+      icon={approved ? <CircleCheck className="size-4" /> : <CircleX className="size-4" />}
+      title={
+        <>
+          Đơn {item.summary} <span className="font-medium">{approved ? 'đã được duyệt' : 'bị từ chối'}</span>
+        </>
+      }
+      meta={`${item.reviewer ? `${item.reviewer} · ` : ''}${formatDateTime(item.reviewedAt)}`}
+      extra={!approved && item.reviewNote ? <p className="text-xs">Lý do: {item.reviewNote}</p> : null}
+      action={<AckButton label="Đã xem" busy={busy} onClick={onSeen} />}
+    />
+  )
+}
+
+function ReviewRow({ item, onNavigate }: { item: LeaveReview; onNavigate: () => void }) {
+  return (
+    <Row
+      tone="info"
+      icon={<FileClock className="size-4" />}
+      title={
+        <>
+          <span className="font-medium">{item.requester}</span> xin {item.summary}
+        </>
+      }
+      meta={`Gửi lúc ${formatDateTime(item.createdAt)}`}
+      action={
+        <Button asChild variant="outline" size="sm" className="shrink-0 pointer-coarse:h-11">
+          <Link to={item.link} onClick={onNavigate}>
+            Duyệt
+          </Link>
+        </Button>
+      }
+    />
+  )
+}
+
+function AlertRow({ item, busy, onAck }: { item: PendingAlert; busy: boolean; onAck: () => void }) {
+  return (
+    <Row
+      icon={<UserRound className="size-4" />}
+      title={
+        <>
+          <span className="font-medium">{item.person.name}</span> {missedText(item)}
+        </>
+      }
+      meta={`${item.person.department ? `${item.person.department} · ` : ''}${dueLabel(item)} · đã báo ${item.notifiedCount} lần`}
+      action={<AckButton busy={busy} onClick={onAck} />}
+    />
+  )
+}
+
+const TONE = {
+  warning: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  danger: 'bg-destructive/10 text-destructive',
+  info: 'bg-primary/10 text-primary',
+} as const
+
+function Row({
+  icon,
+  tone = 'warning',
+  title,
+  meta,
+  extra,
+  action,
+}: {
+  icon: ReactNode
+  tone?: keyof typeof TONE
+  title: ReactNode
+  meta: string
+  extra?: ReactNode
+  action: ReactNode
+}) {
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <span className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', TONE[tone])}>{icon}</span>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-sm leading-snug">{title}</p>
+        <p className="text-xs text-muted-foreground">{meta}</p>
+        {extra}
+      </div>
+      {action}
+    </li>
+  )
+}
+
+function AckButton({ label = 'Đã nhận', busy, onClick }: { label?: string; busy: boolean; onClick: () => void }) {
+  return (
+    <Button type="button" variant="outline" size="sm" className="shrink-0 pointer-coarse:h-11" disabled={busy} onClick={onClick}>
+      {busy ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Check data-icon="inline-start" />}
+      {label}
+    </Button>
+  )
+}

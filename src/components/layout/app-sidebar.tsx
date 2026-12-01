@@ -22,9 +22,8 @@ import { useAttendanceToday } from '@/features/attendance/use-attendance'
 import type { User } from '@/features/auth/auth.types'
 import { homePath } from '@/features/auth/use-auth'
 import { useFeedbackCounts } from '@/features/feedbacks/use-feedbacks'
-import { useLeavePendingCount } from '@/features/leave-requests/use-leave-requests'
 import { formatTime } from '@/lib/format'
-import { SELF_SERVICE_ROLES, isLeaveReviewer, isManagerRole } from '@/lib/user-display'
+import { SELF_SERVICE_ROLES, isManagerRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import { NAV_GROUPS } from './nav-items'
 import { NavUser } from './nav-user'
@@ -38,7 +37,6 @@ export function AppSidebar({ user }: { user: User }) {
   }
   const isManagerOrAdmin = isManagerRole(user.role)
   const { data: feedbackCounts } = useFeedbackCounts(isManagerOrAdmin)
-  const { data: leavePending } = useLeavePendingCount(isLeaveReviewer(user.role))
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter((item) => !item.roles || item.roles.includes(user.role)),
@@ -99,10 +97,6 @@ export function AppSidebar({ user }: { user: User }) {
                       </SidebarMenuButton>
                       {showFeedbackBadge && (
                         <SidebarMenuBadge>{feedbackCounts.open}</SidebarMenuBadge>
-                      )}
-                      {/* Chỉ đếm đơn gửi đích danh mình: trưởng nhóm là đơn của nhóm, quản lý / HR là đơn gửi Quản lý / HR. */}
-                      {item.badge === 'leavePending' && (leavePending?.pendingForMe ?? 0) > 0 && (
-                        <SidebarMenuBadge>{leavePending!.pendingForMe}</SidebarMenuBadge>
                       )}
                     </SidebarMenuItem>
                   )

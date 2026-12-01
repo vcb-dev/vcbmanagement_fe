@@ -1,8 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { User } from '@/features/auth/auth.types'
-import { useAbsenceAlertSummary } from '@/features/absence-alerts/use-absence-alerts'
-import { isAdminRole } from '@/lib/user-display'
 import { ensureRegistration, keyBytes, pushSupport, saveOnServer, syncSubscription } from './push'
 import { PUSH_KEY, usePushConfig } from './use-push'
 
@@ -10,16 +8,16 @@ import { PUSH_KEY, usePushConfig } from './use-push'
 const GESTURES = ['click', 'touchend'] as const
 
 /**
- * Thông báo luôn bật, không có nút bật / tắt: ai sẽ nhận thông báo (được nhắc khi quên chấm công, là người quản lý của
- * ai đó, hoặc HR / admin) thì thiết bị tự đăng ký nhận thông báo.
+ * Thông báo luôn bật, không có nút bật / tắt: mọi tài khoản đều có thể nhận thông báo (nhắc chấm công, cảnh báo nhân sự,
+ * đơn xin phép), nên thiết bị nào đăng nhập cũng tự đăng ký nhận thông báo.
  * - Đã cho phép thông báo: tự đăng ký (lại) mỗi lần mở app, không hỏi gì.
  * - Chưa hỏi: trình duyệt hỏi quyền ở lần chạm đầu tiên trên trang (giống xin quyền định vị); chọn Cho phép là xong.
  * - Đã chặn: không hỏi nữa. Mở lại quyền trong cài đặt trình duyệt hoặc điện thoại.
  */
 export function AutoPush({ user }: { user: User }) {
   const queryClient = useQueryClient()
-  const { data: summary } = useAbsenceAlertSummary()
-  const eligible = !!summary && (summary.getsReminders || summary.managedCount > 0 || isAdminRole(user.role))
+  // Ai cũng có thông báo: nhắc chấm công, cảnh báo nhân sự, đơn xin phép (gửi đi được duyệt / có đơn chờ mình duyệt).
+  const eligible = !!user
   const { data: config } = usePushConfig(eligible)
   const publicKey = config?.enabled ? config.publicKey : null
 
