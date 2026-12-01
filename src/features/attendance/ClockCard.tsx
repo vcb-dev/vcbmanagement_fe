@@ -81,6 +81,7 @@ export function ClockCard({ className }: { className?: string }) {
 
   const record = data?.record ?? null
   const nextSlot = data?.nextSlot ?? null
+  const nextSlotOpensAt = data?.nextSlotOpensAt ?? null
   const canManageWifi = isManagerRole(me?.role)
   const busy = punch.isPending || photoCheck.isPending || registerWifi.isPending || unregisterWifi.isPending
   const photoOk = !!photo && photoCheck.isSuccess
@@ -207,7 +208,11 @@ export function ClockCard({ className }: { className?: string }) {
         )}
 
         <div className="order-2">
-        {data && finished ? (
+        {data && mode === 'shift' && !nextSlot && nextSlotOpensAt ? (
+          <div className="rounded-xl border bg-muted/40 p-4 text-sm">
+            Check-in ca chiều từ {nextSlotOpensAt}.
+          </div>
+        ) : data && finished ? (
           <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm">
             <PartyPopper className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <p>
