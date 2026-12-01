@@ -11,6 +11,7 @@ import { formatDuration } from '@/lib/format'
 import { isManagerRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import {
+  type AttendanceRecord,
   type AttendanceSlot,
   type AttendanceToday,
   type WorkSchedule,
@@ -67,6 +68,12 @@ function slotTime(schedule: WorkSchedule, slot: AttendanceSlot) {
 
 const isInSlot = (slot: AttendanceSlot) => slot.endsWith('_in')
 
+function forgotEveningOut(schedule: WorkSchedule, record: AttendanceRecord | null | undefined, nowMinutes: number) {
+  const evening = schedule.evening
+  if (!evening || toMinutes(evening.start) <= toMinutes(schedule.afternoonEnd)) return false
+  return !!record?.evening?.inAt && !record.evening.outAt && nowMinutes >= toMinutes(evening.end)
+}
+
 export function ClockCard({ className }: { className?: string }) {
   const { data: me } = useMe()
   const { data, isPending } = useAttendanceToday()
@@ -89,7 +96,7 @@ export function ClockCard({ className }: { className?: string }) {
   const photoOk = !!photo && photoCheck.isSuccess
   const fence = data?.geofence ?? null
   const geo = useGeolocation(!!fence && (mode === 'overtime' || !!nextSlot || canManageWifi))
-  const verdict = fence ? geoVerdict(fence, geo.state) : null
+  const verdict = fence && geo.state.status !== 'off' ? geoVerdict(fence, geo.state) : null
   const locationOk = !verdict || verdict.allowed
   const wifi = data?.officeWifi
   const assignedFloor = wifi?.assignedFloor ?? me?.officeFloor ?? null
@@ -218,7 +225,11 @@ export function ClockCard({ className }: { className?: string }) {
         <div className="order-2">
         {data && mode === 'shift' && !nextSlot && nextSlotOpensAt ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            Check-in ca chiều từ {nextSlotOpensAt}.
+            Check-in ca {data.schedule.evening?.start === nextSlotOpensAt ? 'tối' : 'chiều'} từ {nextSlotOpensAt}.
+          </div>
+        ) : data && finished && forgotEveningOut(data.schedule, record, nowMinutes) ? (
+          <div className="rounded-xl border bg-muted/40 p-4 text-sm">
+            Đã qua {data.schedule.evening?.end}, hệ thống ghi nhận không check-out ca tối.
           </div>
         ) : data && finished ? (
           <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm">

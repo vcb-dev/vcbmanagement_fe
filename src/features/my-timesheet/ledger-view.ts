@@ -67,7 +67,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
     }
     if (which === 1 && s.inProgress) return { ...EMPTY, caption: 'đang trong ca', tone: 'live', short: 'đang làm' }
     if (s.missing) {
-      return { time: '--:--', state: 'missing', caption: 'quên chấm', tone: 'error', short: which === 0 ? 'quên vào' : 'quên ra' }
+      return { time: '--:--', state: 'missing', caption: which === 0 ? 'không check-in' : 'không check-out', tone: 'error', short: which === 0 ? 'không check-in' : 'không check-out' }
     }
     return EMPTY
   }
@@ -114,9 +114,9 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   const missing = day.shifts.filter((s) => s.missing)
   if (missing.length === 1) {
     const s = missing[0]
-    return { text: `Quên ${s.inAt ? 'ra' : 'vào'} ${SHIFT_NAME[s.key].toLowerCase()}`, tone: 'error' }
+    return { text: `Không check-${s.inAt ? 'out' : 'in'} ca ${SHIFT_NAME[s.key].toLowerCase()}`, tone: 'error' }
   }
-  if (missing.length > 1) return { text: `Quên ${missing.length} mốc`, tone: 'error' }
+  if (missing.length > 1) return { text: `Không chấm ${missing.length} mốc`, tone: 'error' }
 
   const late = sum(day.shifts, (s) => s.lateMinutes)
   if (late > 0) return { text: `Muộn ${formatDuration(late)}`, tone: 'warn' }
@@ -164,7 +164,7 @@ export function disputeDraft(day: LedgerDay): string {
   const issues: string[] = []
   for (const s of day.shifts) {
     const shift = SHIFT_NAME[s.key].toLowerCase()
-    if (s.missing) issues.push(`Quên chấm ${s.inAt ? 'ra' : 'vào'} ${shift}`)
+    if (s.missing) issues.push(`Không check-${s.inAt ? 'out' : 'in'} ca ${shift}`)
     if (s.lateMinutes > 0) issues.push(`Muộn ${shift} ${formatDuration(s.lateMinutes)}`)
     if (s.earlyMinutes > 0) issues.push(`Về sớm ${shift} ${formatDuration(s.earlyMinutes)}`)
   }
@@ -182,9 +182,9 @@ export function periodSummary(days: LedgerDay[], variant: LedgerVariant, label: 
   if (variant === 'full_time') {
     const workdays = days.reduce((n, d) => n + (d.workdays ?? 0), 0)
     const overtime = days.reduce((n, d) => n + d.overtime, 0)
-    return `${label}: ${num(workdays)} công · đi muộn ${late} lần · quên chấm ${missing} mốc · tăng ca ${formatOvertime(overtime)} giờ`
+    return `${label}: ${num(workdays)} công · đi muộn ${late} lần · không chấm ${missing} mốc · tăng ca ${formatOvertime(overtime)} giờ`
   }
   const offline = days.reduce((n, d) => n + d.offlineMinutes, 0)
   const online = days.reduce((n, d) => n + d.onlineMinutes, 0)
-  return `${label}: offline ${formatDuration(offline)} · online ${formatDuration(online)} · đi muộn ${late} lần · quên chấm ${missing} mốc`
+  return `${label}: offline ${formatDuration(offline)} · online ${formatDuration(online)} · đi muộn ${late} lần · không chấm ${missing} mốc`
 }

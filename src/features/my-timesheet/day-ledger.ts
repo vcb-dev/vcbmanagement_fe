@@ -86,8 +86,19 @@ export function ledgerDates(month: string, today: string): string[] {
   return daysOfMonth(month).filter((ymd) => ymd <= today)
 }
 
-function fullTimeShift(key: WorkShift, shift: DayShift, record: DayRecord, window: LedgerShift['window'], live: boolean): LedgerShift {
+function fullTimeShift(
+  key: WorkShift,
+  shift: DayShift,
+  record: DayRecord,
+  window: LedgerShift['window'],
+  live: boolean,
+  nowMinutes: number | null,
+  closeEvening: boolean,
+): LedgerShift {
   const has = !!(shift.inAt || shift.outAt)
+  const eveningClosed =
+    closeEvening && key === 'evening' && live && !!shift.inAt && !shift.outAt && nowMinutes != null && window.end > 0 && nowMinutes >= window.end
+  const missing = isShiftMissing(key, record, live) || eveningClosed
   return {
     key,
     window,
@@ -97,8 +108,8 @@ function fullTimeShift(key: WorkShift, shift: DayShift, record: DayRecord, windo
     lateMinutes: shift.lateMinutes ?? 0,
     lateLevel: shift.lateLevel,
     earlyMinutes: shift.earlyMinutes ?? 0,
-    missing: isShiftMissing(key, record, live),
-    inProgress: live && !!shift.inAt && !shift.outAt && !isShiftMissing(key, record, live),
+    missing,
+    inProgress: live && !!shift.inAt && !shift.outAt && !missing,
     workedMinutes: shift.workedMinutes,
     entry: null,
   }
@@ -133,6 +144,8 @@ export function fullTimeLedger(
   today: string,
 ): LedgerDay[] {
   const overtime = new Map(overtimeDays.map((o) => [o.date, o.workdays]))
+  const nowMinutes = minuteOfDay(new Date().toISOString())
+  const closeEvening = !!schedule.evening && hhmm(schedule.evening.start) > hhmm(schedule.afternoonEnd)
   const windows = {
     morning: { start: hhmm(schedule.morningStart), end: hhmm(schedule.morningEnd) },
     afternoon: { start: hhmm(schedule.afternoonStart), end: hhmm(schedule.afternoonEnd) },
@@ -145,12 +158,12 @@ export function fullTimeLedger(
     const eveningWindow = windows.evening ?? (record?.evening ? { start: 0, end: 0 } : null)
     const shifts: LedgerShift[] = record
       ? [
-          fullTimeShift('morning', record.morning, record, windows.morning, isToday),
-          fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday),
+          fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, closeEvening),
+          fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday, nowMinutes, closeEvening),
           ...(eveningWindow
             ? [
                 record.evening
-                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday)
+                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday, nowMinutes, closeEvening)
                   : emptyShift('evening', eveningWindow),
               ]
             : []),

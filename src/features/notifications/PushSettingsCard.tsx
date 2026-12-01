@@ -56,7 +56,15 @@ export function PushSettingsCard() {
       </div>
     )
   } else {
-    body = <Note>Khi trình duyệt hỏi quyền gửi thông báo, chọn Cho phép. Chưa thấy hỏi thì chạm vào bất kỳ chỗ nào trên trang.</Note>
+    body = (
+      <div className="space-y-2">
+        <Note>Bấm nút bên dưới. Trình duyệt hỏi quyền thì chọn Cho phép.</Note>
+        <Button size="sm" className="pointer-coarse:h-10" onClick={() => push.enable.mutate()} disabled={push.enable.isPending}>
+          {push.enable.isPending ? <Loader2 className="animate-spin" /> : <Bell />}
+          Cho phép thông báo
+        </Button>
+      </div>
+    )
   }
 
   return (

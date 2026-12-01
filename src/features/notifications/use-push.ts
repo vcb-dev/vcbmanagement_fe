@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { apiClient, getApiErrorMessage } from '@/lib/api-client'
-import { currentSubscription, pushSupport, type PushSupport } from './push'
+import { currentSubscription, ensureRegistration, keyBytes, pushSupport, saveOnServer, type PushSupport } from './push'
 
 export interface PushConfig {
   enabled: boolean
@@ -27,12 +27,30 @@ export function usePushConfig(enabled = true) {
 
 /** Trạng thái thông báo trên thiết bị đang dùng (chỉ để hiển thị, không bật / tắt) và nút gửi thử. */
 export function usePushStatus() {
+  const queryClient = useQueryClient()
   const [support] = useState<PushSupport>(() => pushSupport())
   const config = usePushConfig()
   const subscription = useQuery({
     queryKey: SUBSCRIPTION_KEY,
     queryFn: async () => !!(await currentSubscription()),
     enabled: support === 'ok',
+  })
+
+  const enable = useMutation({
+    mutationFn: async () => {
+      const publicKey = config.data?.publicKey
+      if (!publicKey) throw new Error('Máy chủ chưa bật thông báo')
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+      if (permission !== 'granted') throw new Error('Bạn chưa cho phép thông báo')
+      const reg = await ensureRegistration()
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) })
+      await saveOnServer(sub)
+    },
+    onSuccess: () => {
+      toast.success('Thiết bị này sẽ nhận thông báo')
+      void queryClient.invalidateQueries({ queryKey: PUSH_KEY })
+    },
+    onError: (err) => toast.error(err instanceof Error && err.message ? err.message : getApiErrorMessage(err)),
   })
 
   const test = useMutation({
@@ -48,6 +66,7 @@ export function usePushStatus() {
     /** null = đang kiểm tra. */
     subscribed: support === 'ok' ? (subscription.data ?? null) : false,
     permission: support === 'ok' ? Notification.permission : null,
+    enable,
     test,
   }
 }
