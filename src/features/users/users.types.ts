@@ -22,3 +22,8 @@ export interface UserProfileInput {
   /** false = ngừng hoạt động: không đăng nhập được, không bị nhắc chấm công. */
   isActive?: boolean
 }
+
+/** Thêm nhân sự: các ô như hộp thoại Sửa (tài khoản mới luôn đang hoạt động) và email đăng nhập bằng Google. */
+export interface CreateUserProfileInput extends Omit<UserProfileInput, 'isActive'> {
+  email: string
+}

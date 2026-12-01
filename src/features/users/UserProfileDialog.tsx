@@ -1,5 +1,6 @@
-import { Check, Loader2 } from 'lucide-react'
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Check, Loader2, UserPlus } from 'lucide-react'
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { UserAvatar } from '@/components/layout/nav-user'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,16 +11,18 @@ import type { EmploymentType, UserRole } from '@/features/auth/auth.types'
 import { useMe } from '@/features/auth/use-auth'
 import { shiftLabel, type Department } from '@/features/departments/departments.types'
 import { useUpdateUserManager } from '@/features/user-managers/use-user-managers'
-import { MANAGER_VIA_LABEL, type UserManagerLink } from '@/features/user-managers/user-managers.types'
+import { MANAGER_VIA_LABEL, type UserManagerInput, type UserManagerLink } from '@/features/user-managers/user-managers.types'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { EMPLOYMENT_LABEL, ROLE_LABEL, ROLE_OPTIONS, displayName } from '@/lib/user-display'
-import { useUpdateUserProfile } from './use-users'
+import { useCreateUserProfile, useUpdateUserProfile } from './use-users'
 import type { UserProfile } from './users.types'
 
 /** Radix Select không nhận giá trị rỗng. */
 const NONE = 'none'
 /** Người quản lý lấy tự động theo HRM. */
 const FROM_HRM = 'hrm'
+/** Chỉ chặn lỗi gõ rõ ràng; backend kiểm tra kỹ hơn. */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Mỗi vai trò được làm gì, hiện dưới ô chọn để admin chọn đúng. */
 const ROLE_HINT: Record<UserRole, string> = {
@@ -38,105 +41,178 @@ function hrmManagerHint(link: UserManagerLink | undefined): string {
   return `Theo HRM chưa tìm được (${link.note ?? 'không rõ lý do'}). Cảnh báo chưa chấm công gửi HR và admin.`
 }
 
+/**
+ * Sửa hồ sơ nhân sự, hoặc thêm nhân sự khi không truyền `user`: cùng các ô, thêm ô email đăng nhập (tài khoản
+ * không mật khẩu, đăng nhập bằng Google đúng email), bỏ ô trạng thái vì tài khoản mới luôn đang hoạt động.
+ */
 export function UserProfileDialog({
   user,
   departments,
   users,
   managerLink,
   onClose,
+  onCreated,
 }: {
-  user: UserProfile
+  /** Không truyền = thêm nhân sự mới. */
+  user?: UserProfile
   departments: Department[]
   /** Để chọn người quản lý. */
   users: UserProfile[]
   managerLink: UserManagerLink | undefined
   onClose: () => void
+  /** Thêm xong, ngay trước khi đóng: để trang hiện người vừa thêm. */
+  onCreated?: (user: UserProfile) => void
 }) {
   const update = useUpdateUserProfile()
+  const create = useCreateUserProfile()
   const updateManager = useUpdateUserManager()
   const { data: me } = useMe()
   // Backend cũng chặn: tự đổi vai trò có thể làm hệ thống không còn admin nào.
-  const isSelf = me?.id === user.id
-  const [role, setRole] = useState<UserRole>(user.role)
-  const [departmentId, setDepartmentId] = useState(user.department?.id ?? NONE)
-  const [employmentType, setEmploymentType] = useState<EmploymentType>(user.employmentType)
-  const [officeFloor, setOfficeFloor] = useState(user.officeFloor ? String(user.officeFloor) : NONE)
-  const [contract, setContract] = useState(user.contractStartDate ?? '')
-  const [active, setActive] = useState(user.isActive ? 'active' : 'inactive')
+  const isSelf = !!user && me?.id === user.id
+  const emailRef = useRef<HTMLInputElement>(null)
+  const [email, setEmail] = useState('')
+  const [emailError, setEmailError] = useState('')
+  const [role, setRole] = useState<UserRole>(user?.role ?? 'staff')
+  const [departmentId, setDepartmentId] = useState(user?.department?.id ?? NONE)
+  const [employmentType, setEmploymentType] = useState<EmploymentType>(user?.employmentType ?? 'full_time')
+  const [officeFloor, setOfficeFloor] = useState(user?.officeFloor ? String(user.officeFloor) : NONE)
+  const [contract, setContract] = useState(user?.contractStartDate ?? '')
+  const [active, setActive] = useState(user?.isActive === false ? 'inactive' : 'active')
   const initialManager = managerLink?.source === 'manual' ? (managerLink.manager?.id ?? NONE) : FROM_HRM
   const [manager, setManager] = useState(initialManager)
   const [error, setError] = useState('')
 
   const selected = departments.find((d) => d.id === departmentId)
-  const pending = update.isPending || updateManager.isPending
+  const pending = update.isPending || create.isPending || updateManager.isPending
   // Người đang hoạt động (và người quản lý hiện tại dù đã ngừng, để ô chọn vẫn hiện đúng tên).
   const managerOptions = useMemo(
     () =>
       users
-        .filter((u) => u.id !== user.id && (u.isActive || u.id === initialManager))
+        .filter((u) => u.id !== user?.id && (u.isActive || u.id === initialManager))
         .sort((a, b) => displayName(a).localeCompare(displayName(b), 'vi')),
-    [users, user.id, initialManager],
+    [users, user?.id, initialManager],
   )
+
+  const profileInput = () => ({
+    role,
+    departmentId: departmentId === NONE ? null : departmentId,
+    employmentType,
+    officeFloor: officeFloor === NONE ? null : (Number(officeFloor) as 4 | 5 | 6 | 7),
+    contractStartDate: contract || null,
+  })
+  const managerInput = (): UserManagerInput =>
+    manager === FROM_HRM ? { source: 'hrm' } : { source: 'manual', managerId: manager === NONE ? null : manager }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
+    if (!user) return addUser()
     try {
-      await update.mutateAsync({
-        id: user.id,
-        input: {
-          role,
-          departmentId: departmentId === NONE ? null : departmentId,
-          employmentType,
-          officeFloor: officeFloor === NONE ? null : (Number(officeFloor) as 4 | 5 | 6 | 7),
-          contractStartDate: contract || null,
-          isActive: active === 'active',
-        },
-      })
-      if (manager !== initialManager) {
-        await updateManager.mutateAsync({
-          userId: user.id,
-          input: manager === FROM_HRM ? { source: 'hrm' } : { source: 'manual', managerId: manager === NONE ? null : manager },
-        })
-      }
+      await update.mutateAsync({ id: user.id, input: { ...profileInput(), isActive: active === 'active' } })
+      if (manager !== initialManager) await updateManager.mutateAsync({ userId: user.id, input: managerInput() })
       onClose()
     } catch (err) {
       setError(getApiErrorMessage(err))
     }
   }
 
+  /** Tạo xong thì đóng ngay. Người quản lý lưu sau (đọc HRM mất vài giây), lỗi thì báo riêng vì tài khoản đã có. */
+  const addUser = async () => {
+    const value = email.trim()
+    const invalid = !value ? 'Nhập email đăng nhập' : EMAIL_PATTERN.test(value) ? '' : 'Email không hợp lệ'
+    setEmailError(invalid)
+    if (invalid) {
+      emailRef.current?.focus()
+      return
+    }
+    let created: UserProfile
+    try {
+      created = await create.mutateAsync({ email: value, ...profileInput() })
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+      return
+    }
+    onCreated?.(created)
+    onClose()
+    const fromHrm = manager === FROM_HRM
+    updateManager.mutateAsync({ userId: created.id, input: managerInput() }).catch((err: unknown) => {
+      const reason = getApiErrorMessage(err)
+      toast.warning(
+        fromHrm
+          ? `Đã thêm ${created.email} nhưng chưa đọc được người quản lý từ HRM: ${reason}. Mỗi sáng 05:00 sẽ tự đọc lại.`
+          : `Đã thêm ${created.email} nhưng chưa lưu được người quản lý: ${reason}. Bấm Sửa để đặt lại.`,
+      )
+    })
+  }
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-h-[min(92dvh,52rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="flex-row items-center gap-3 border-b px-5 py-4 pr-12 text-left sm:px-6">
-          <UserAvatar user={user} className="size-10 shrink-0 rounded-lg" />
+          {user ? (
+            <UserAvatar user={user} className="size-10 shrink-0 rounded-lg" />
+          ) : (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <UserPlus className="size-5" />
+            </span>
+          )}
           <div className="min-w-0 space-y-0.5">
-            <DialogTitle className="truncate text-base">{displayName(user)}</DialogTitle>
-            <DialogDescription className="truncate">{user.email}</DialogDescription>
+            <DialogTitle className="truncate text-base">{user ? displayName(user) : 'Thêm nhân sự'}</DialogTitle>
+            <DialogDescription className={user ? 'truncate' : undefined}>
+              {user ? user.email : 'Người này đăng nhập bằng tài khoản Google đúng email bên dưới.'}
+            </DialogDescription>
           </div>
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
             <Section title="Tài khoản">
-              <Field>
-                <FieldLabel htmlFor="user-active">Trạng thái</FieldLabel>
-                <Select value={active} onValueChange={setActive} disabled={isSelf}>
-                  <SelectTrigger id="user-active" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">Đang hoạt động</SelectItem>
-                    <SelectItem value="inactive">Ngừng hoạt động</SelectItem>
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  {isSelf
-                    ? 'Không thể tự ngừng hoạt động tài khoản của chính mình.'
-                    : active === 'active'
-                      ? 'Đăng nhập, chấm công và nhận cảnh báo như bình thường.'
-                      : 'Không đăng nhập được (đăng xuất khỏi mọi thiết bị), không bị nhắc chấm công. Dữ liệu cũ vẫn giữ.'}
-                </FieldDescription>
-              </Field>
+              {user ? (
+                <Field>
+                  <FieldLabel htmlFor="user-active">Trạng thái</FieldLabel>
+                  <Select value={active} onValueChange={setActive} disabled={isSelf}>
+                    <SelectTrigger id="user-active" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">Đang hoạt động</SelectItem>
+                      <SelectItem value="inactive">Ngừng hoạt động</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription>
+                    {isSelf
+                      ? 'Không thể tự ngừng hoạt động tài khoản của chính mình.'
+                      : active === 'active'
+                        ? 'Đăng nhập, chấm công và nhận cảnh báo như bình thường.'
+                        : 'Không đăng nhập được (đăng xuất khỏi mọi thiết bị), không bị nhắc chấm công. Dữ liệu cũ vẫn giữ.'}
+                  </FieldDescription>
+                </Field>
+              ) : (
+                <Field data-invalid={!!emailError || undefined}>
+                  <FieldLabel htmlFor="user-email">Email đăng nhập</FieldLabel>
+                  <Input
+                    id="user-email"
+                    ref={emailRef}
+                    type="email"
+                    inputMode="email"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={254}
+                    placeholder="ten@gmail.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      if (emailError) setEmailError('')
+                    }}
+                    aria-invalid={!!emailError}
+                  />
+                  {emailError ? (
+                    <FieldError>{emailError}</FieldError>
+                  ) : (
+                    <FieldDescription>Email Google của nhân sự. Không cần mật khẩu.</FieldDescription>
+                  )}
+                </Field>
+              )}
               <Field>
                 <FieldLabel htmlFor="user-role">Vai trò</FieldLabel>
                 <Select value={role} onValueChange={(v) => setRole(v as UserRole)} disabled={isSelf}>
@@ -238,7 +314,9 @@ export function UserProfileDialog({
                 </Select>
                 <FieldDescription>
                   {manager === FROM_HRM
-                    ? hrmManagerHint(managerLink)
+                    ? user
+                      ? hrmManagerHint(managerLink)
+                      : 'Thêm xong đọc ngay người quản lý trên HRM theo email (mỗi sáng 05:00 cũng tự đọc lại).'
                     : manager === NONE
                       ? 'Cảnh báo chưa chấm công của người này gửi HR và admin. Đồng bộ HRM không ghi đè.'
                       : 'Đặt tay: người này nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công. Đồng bộ HRM không ghi đè.'}
@@ -251,8 +329,8 @@ export function UserProfileDialog({
               Huỷ
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : <Check />}
-              Lưu
+              {pending ? <Loader2 className="animate-spin" /> : user ? <Check /> : <UserPlus />}
+              {user ? 'Lưu' : 'Thêm nhân sự'}
             </Button>
             {/* Đặt sau nút: điện thoại (cột đảo ngược) hiện trên nút, màn rộng đưa sang trái. */}
             {error && <FieldError className="sm:order-first sm:mr-auto">{error}</FieldError>}

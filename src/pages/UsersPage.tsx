@@ -1,4 +1,4 @@
-import { Pencil, Search, Users } from 'lucide-react'
+import { Pencil, Search, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { UserAvatar } from '@/components/layout/nav-user'
 import { PageContainer } from '@/components/page-container'
@@ -176,6 +176,7 @@ export function UsersPage() {
   const [statusFilter, setStatusFilter] = useState(ALL)
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<UserProfile | null>(null)
+  const [adding, setAdding] = useState(false)
   // Chọn bảng hay danh sách theo bề rộng khung thẻ, không theo màn hình: sidebar mở hay thu cũng tính đúng.
   const [boxRef, boxWidth] = useElementWidth<HTMLDivElement>()
   const asTable = boxWidth >= TABLE_MIN_WIDTH
@@ -201,6 +202,16 @@ export function UsersPage() {
   const currentPage = Math.min(page, pageCount)
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
+  /** Vừa thêm thì tìm đúng email người đó (bỏ các bộ lọc) để thấy ngay dòng mới. */
+  function showCreated(user: UserProfile) {
+    setQuery(user.email)
+    setDepartmentFilter(ALL)
+    setTypeFilter(ALL)
+    setFloorFilter(ALL)
+    setStatusFilter(ALL)
+    setPage(1)
+  }
+
   /** Đổi từ khoá hoặc bộ lọc thì quay về trang đầu. */
   function resetPageAfter(change: () => void) {
     change()
@@ -213,7 +224,17 @@ export function UsersPage() {
         title="Nhân sự"
         description="Bộ phận quyết định giờ làm và mốc đi muộn. Người quản lý nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công."
         hideTitleOnPhone
-        actions={canEdit ? <ManagerSyncButton /> : undefined}
+        actions={
+          canEdit ? (
+            <>
+              <ManagerSyncButton />
+              <Button size="sm" className="pointer-coarse:h-10" onClick={() => setAdding(true)}>
+                <UserPlus />
+                Thêm nhân sự
+              </Button>
+            </>
+          ) : undefined
+        }
       />
 
       <Card>
@@ -403,6 +424,15 @@ export function UsersPage() {
           users={users ?? []}
           managerLink={linkOf.get(editing.id)}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {adding && (
+        <UserProfileDialog
+          departments={departments}
+          users={users ?? []}
+          managerLink={undefined}
+          onCreated={showCreated}
+          onClose={() => setAdding(false)}
         />
       )}
     </PageContainer>
