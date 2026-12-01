@@ -70,19 +70,27 @@ export const LEDGER_KIND_LABEL: Record<LedgerDayKind, string> = {
 const MORNING_IN_CLOSES = 9 * 60 + 30
 const AFTERNOON_IN_OPENS = 13 * 60
 const AFTERNOON_IN_CLOSES = 14 * 60 + 30
+const SALES_EVENING_IN_OPENS = 17 * 60 + 55
+const SALES_EVENING_IN_CLOSES = 19 * 60
 const CHECKOUT_GRACE = 30
 
 /**
  * Mốc này không còn chấm được. Ngày đã qua thì mọi mốc sáng/chiều đều đóng.
  * Hôm nay: vào sáng đóng từ 09:30, ra sáng từ 13:00, vào chiều từ 14:30.
- * Ra chiều: văn phòng còn đến hết ngày; Kinh doanh đóng lúc vào ca tối; Livestream đóng sau giờ ra 30 phút.
- * Ca tối không bắt buộc: chỉ đóng giờ ra khi đã vào mà quá giờ ra.
+ * Ra chiều: văn phòng còn đến hết ngày; Kinh doanh đóng từ 17:55; Livestream đóng sau giờ ra 30 phút.
+ * Kinh doanh: vào ca tối đóng từ 19:00. Giờ ra ca tối chỉ đóng khi đã vào mà quá giờ ra.
  */
 function punchClosed(key: WorkShift, which: 0 | 1, isToday: boolean, now: number | null, schedule: WorkSchedule): boolean {
   if (key === 'evening') {
     const evening = schedule.evening
-    if (!evening || which === 0 || !isToday) return false
+    if (!evening) return false
     const gap = hhmm(evening.start) > hhmm(schedule.afternoonEnd)
+    if (which === 0) {
+      if (!gap) return false
+      if (!isToday) return true
+      return now != null && now >= SALES_EVENING_IN_CLOSES
+    }
+    if (!isToday) return false
     return gap && now != null && now >= hhmm(evening.end)
   }
   if (!isToday) return true
@@ -91,7 +99,7 @@ function punchClosed(key: WorkShift, which: 0 | 1, isToday: boolean, now: number
   if (which === 0) return now >= AFTERNOON_IN_CLOSES
   const evening = schedule.evening
   if (!evening) return false
-  if (hhmm(evening.start) > hhmm(schedule.afternoonEnd)) return now >= hhmm(evening.start)
+  if (hhmm(evening.start) > hhmm(schedule.afternoonEnd)) return now >= SALES_EVENING_IN_OPENS
   return now >= hhmm(schedule.afternoonEnd) + CHECKOUT_GRACE
 }
 

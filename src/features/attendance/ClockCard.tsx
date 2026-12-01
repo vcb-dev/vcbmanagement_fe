@@ -226,7 +226,7 @@ export function ClockCard({ className }: { className?: string }) {
         <div className="order-2">
         {data && mode === 'shift' && !nextSlot && nextSlotOpensAt ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            Check-in ca {data.schedule.evening?.start === nextSlotOpensAt ? 'tối' : 'chiều'} từ {nextSlotOpensAt}.
+            Check-in ca {nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
           </div>
         ) : data && finished && forgotEveningOut(data.schedule, record, nowMinutes) ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
