@@ -66,7 +66,8 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
       return { ...EMPTY, caption: 'không chấm trưa', short: 'không chấm trưa' }
     }
     if (which === 1 && s.inProgress) return { ...EMPTY, caption: 'đang trong ca', tone: 'live', short: 'đang làm' }
-    if (s.missing) {
+    const closed = which === 0 ? s.inClosed : s.outClosed
+    if (closed || (closed === undefined && s.missing)) {
       return { time: '--:--', state: 'missing', caption: which === 0 ? 'không check-in' : 'không check-out', tone: 'error', short: which === 0 ? 'không check-in' : 'không check-out' }
     }
     return EMPTY
@@ -114,7 +115,10 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   const missing = day.shifts.filter((s) => s.missing)
   if (missing.length === 1) {
     const s = missing[0]
-    return { text: `Không check-${s.inAt ? 'out' : 'in'} ca ${SHIFT_NAME[s.key].toLowerCase()}`, tone: 'error' }
+    const noIn = !s.inAt && (s.inClosed ?? true)
+    const noOut = !s.outAt && (s.outClosed ?? !!s.inAt)
+    const which = noIn && noOut ? 'in/check-out' : noOut ? 'out' : 'in'
+    return { text: `Không check-${which} ca ${SHIFT_NAME[s.key].toLowerCase()}`, tone: 'error' }
   }
   if (missing.length > 1) return { text: `Không chấm ${missing.length} mốc`, tone: 'error' }
 

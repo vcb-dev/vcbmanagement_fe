@@ -95,7 +95,8 @@ export function ClockCard({ className }: { className?: string }) {
   const busy = punch.isPending || photoCheck.isPending || registerWifi.isPending || unregisterWifi.isPending
   const photoOk = !!photo && photoCheck.isSuccess
   const fence = data?.geofence ?? null
-  const geo = useGeolocation(!!fence && (mode === 'overtime' || !!nextSlot || canManageWifi))
+  const waitingForSlot = mode === 'shift' && !nextSlot && !!nextSlotOpensAt
+  const geo = useGeolocation(!!fence && (mode === 'overtime' || !!nextSlot || waitingForSlot || canManageWifi))
   const verdict = fence && geo.state.status !== 'off' ? geoVerdict(fence, geo.state) : null
   const locationOk = !verdict || verdict.allowed
   const wifi = data?.officeWifi
@@ -225,7 +226,7 @@ export function ClockCard({ className }: { className?: string }) {
         <div className="order-2">
         {data && mode === 'shift' && !nextSlot && nextSlotOpensAt ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            Check-in ca {data.schedule.evening?.start === nextSlotOpensAt ? 'tối' : 'chiều'} từ {nextSlotOpensAt}.
+            Check-in ca {nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
           </div>
         ) : data && finished && forgotEveningOut(data.schedule, record, nowMinutes) ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
@@ -239,7 +240,7 @@ export function ClockCard({ className }: { className?: string }) {
                 <>Đã check in và check out tăng ca hôm nay.</>
               ) : (
                 <>
-                  Bạn đã chấm công đủ 2 ca hôm nay. <span className="text-muted-foreground">Còn tăng ca thì chuyển sang mục Tăng ca.</span>
+                  Bạn đã chấm công đủ ca hôm nay. <span className="text-muted-foreground">Còn tăng ca thì chuyển sang mục Tăng ca.</span>
                 </>
               )}
             </p>
