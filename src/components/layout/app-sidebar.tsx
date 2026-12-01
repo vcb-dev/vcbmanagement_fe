@@ -17,7 +17,6 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { canSeeAbsenceAlerts, useAbsenceAlertSummary } from '@/features/absence-alerts/use-absence-alerts'
 import { SLOT_LABEL } from '@/features/attendance/attendance.types'
 import { useAttendanceToday } from '@/features/attendance/use-attendance'
 import type { User } from '@/features/auth/auth.types'
@@ -40,14 +39,9 @@ export function AppSidebar({ user }: { user: User }) {
   const isManagerOrAdmin = isManagerRole(user.role)
   const { data: feedbackCounts } = useFeedbackCounts(isManagerOrAdmin)
   const { data: leavePending } = useLeavePendingCount(isLeaveReviewer(user.role))
-  const { data: alertSummary } = useAbsenceAlertSummary()
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter(
-      (item) =>
-        (!item.roles || item.roles.includes(user.role)) &&
-        (item.when !== 'absenceAlerts' || canSeeAbsenceAlerts(alertSummary)),
-    ),
+    items: g.items.filter((item) => !item.roles || item.roles.includes(user.role)),
   })).filter((g) => g.items.length > 0)
 
   return (

@@ -14,7 +14,7 @@ const GESTURES = ['click', 'touchend'] as const
  * ai đó, hoặc HR / admin) thì thiết bị tự đăng ký nhận thông báo.
  * - Đã cho phép thông báo: tự đăng ký (lại) mỗi lần mở app, không hỏi gì.
  * - Chưa hỏi: trình duyệt hỏi quyền ở lần chạm đầu tiên trên trang (giống xin quyền định vị); chọn Cho phép là xong.
- * - Đã chặn: không hỏi nữa, hướng dẫn mở lại ở trang Cảnh báo chấm công.
+ * - Đã chặn: không hỏi nữa. Mở lại quyền trong cài đặt trình duyệt hoặc điện thoại.
  */
 export function AutoPush({ user }: { user: User }) {
   const queryClient = useQueryClient()

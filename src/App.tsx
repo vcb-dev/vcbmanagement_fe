@@ -35,8 +35,6 @@ const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ de
 const MonthlyTimesheetsPage = lazy(() =>
   import('@/pages/MonthlyTimesheetsPage').then((m) => ({ default: m.MonthlyTimesheetsPage })),
 )
-const AbsenceAlertsPage = lazy(() => import('@/pages/AbsenceAlertsPage').then((m) => ({ default: m.AbsenceAlertsPage })))
-
 function useSessionExpiredRedirect() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -87,8 +85,6 @@ export default function App() {
               <Route path="/face" element={<FacePage />} />
             </Route>
             <Route path="/assistant" element={<AssistantPage />} />
-            {/* Mọi vai trò: người quản lý có thể là nhân viên (quản lý trực tiếp ghi trên HRM). */}
-            <Route path="/absence-alerts" element={<AbsenceAlertsPage />} />
             <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
               <Route path="/face/review" element={<FaceReviewPage />} />
             </Route>
