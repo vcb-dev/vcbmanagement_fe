@@ -38,7 +38,7 @@ function hrmManagerHint(link: UserManagerLink | undefined): string {
   if (!link) return 'Chưa đọc từ HRM. Bấm "Lấy người quản lý từ HRM" ở trang Nhân sự (mỗi sáng 05:00 cũng tự đọc).'
   if (link.source === 'manual') return 'Lưu thì đọc ngay người quản lý từ HRM.'
   if (link.manager && link.via) return `${MANAGER_VIA_LABEL[link.via]} theo HRM: ${displayName(link.manager)}.`
-  return `Theo HRM chưa tìm được (${link.note ?? 'không rõ lý do'}). Cảnh báo chưa chấm công gửi HR và admin.`
+  return `Theo HRM chưa tìm được (${link.note ?? 'không rõ lý do'}). Cảnh báo chưa chấm công và đơn xin phép gửi chung Quản lý / HR.`
 }
 
 /**
@@ -294,7 +294,7 @@ export function UserProfileDialog({
               </Field>
             </Section>
 
-            <Section title="Nhận cảnh báo chấm công">
+            <Section title="Duyệt đơn và nhận cảnh báo chấm công">
               <Field className="md:col-span-2">
                 <FieldLabel htmlFor="user-manager">Người quản lý</FieldLabel>
                 <Select value={manager} onValueChange={setManager}>
@@ -318,8 +318,8 @@ export function UserProfileDialog({
                       ? hrmManagerHint(managerLink)
                       : 'Thêm xong đọc ngay người quản lý trên HRM theo email (mỗi sáng 05:00 cũng tự đọc lại).'
                     : manager === NONE
-                      ? 'Cảnh báo chưa chấm công của người này gửi HR và admin. Đồng bộ HRM không ghi đè.'
-                      : 'Đặt tay: người này nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công. Đồng bộ HRM không ghi đè.'}
+                      ? 'Cảnh báo chưa chấm công và đơn xin phép của người này gửi chung Quản lý / HR. Đồng bộ HRM không ghi đè.'
+                      : 'Đặt tay: người này duyệt đơn xin phép (cần vai trò Trưởng nhóm trở lên) và nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công. Đồng bộ HRM không ghi đè.'}
                 </FieldDescription>
               </Field>
             </Section>
