@@ -14,8 +14,12 @@ export interface LedgerShift {
   lateMinutes: number
   lateLevel: number | null
   earlyMinutes: number
-  /** Thiếu giờ vào hoặc giờ ra (hôm nay chỉ tính ca không chấm bù được nữa, xem `isShiftMissing`). */
+  /** Thiếu giờ vào hoặc giờ ra. Hôm nay hiện ngay khi mốc đó đã quá giờ, kể cả khi mốc kia còn trống. */
   missing: boolean
+  /** Giờ vào đã quá hạn mà chưa chấm. */
+  inClosed?: boolean
+  /** Giờ ra đã quá hạn mà chưa chấm. */
+  outClosed?: boolean
   /** Hôm nay đã vào nhưng chưa ra. */
   inProgress: boolean
   workedMinutes: number | null
@@ -62,6 +66,35 @@ export const LEDGER_KIND_LABEL: Record<LedgerDayKind, string> = {
   sunday: 'Chủ nhật',
 }
 
+/** Cùng mốc với BE: hết giờ vào thì hiện thiếu mốc đó, không đợi đủ cả vào và ra. */
+const MORNING_IN_CLOSES = 9 * 60 + 30
+const AFTERNOON_IN_OPENS = 13 * 60
+const AFTERNOON_IN_CLOSES = 14 * 60 + 30
+const CHECKOUT_GRACE = 30
+
+/**
+ * Mốc này không còn chấm được. Ngày đã qua thì mọi mốc sáng/chiều đều đóng.
+ * Hôm nay: vào sáng đóng từ 09:30, ra sáng từ 13:00, vào chiều từ 14:30.
+ * Ra chiều: văn phòng còn đến hết ngày; Kinh doanh đóng lúc vào ca tối; Livestream đóng sau giờ ra 30 phút.
+ * Ca tối không bắt buộc: chỉ đóng giờ ra khi đã vào mà quá giờ ra.
+ */
+function punchClosed(key: WorkShift, which: 0 | 1, isToday: boolean, now: number | null, schedule: WorkSchedule): boolean {
+  if (key === 'evening') {
+    const evening = schedule.evening
+    if (!evening || which === 0 || !isToday) return false
+    const gap = hhmm(evening.start) > hhmm(schedule.afternoonEnd)
+    return gap && now != null && now >= hhmm(evening.end)
+  }
+  if (!isToday) return true
+  if (now == null) return false
+  if (key === 'morning') return now >= (which === 0 ? MORNING_IN_CLOSES : AFTERNOON_IN_OPENS)
+  if (which === 0) return now >= AFTERNOON_IN_CLOSES
+  const evening = schedule.evening
+  if (!evening) return false
+  if (hhmm(evening.start) > hhmm(schedule.afternoonEnd)) return now >= hhmm(evening.start)
+  return now >= hhmm(schedule.afternoonEnd) + CHECKOUT_GRACE
+}
+
 const TZ = 'Asia/Ho_Chi_Minh'
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ })
 
@@ -93,12 +126,14 @@ function fullTimeShift(
   window: LedgerShift['window'],
   live: boolean,
   nowMinutes: number | null,
-  closeEvening: boolean,
+  schedule: WorkSchedule,
+  noLunch: boolean,
 ): LedgerShift {
   const has = !!(shift.inAt || shift.outAt)
-  const eveningClosed =
-    closeEvening && key === 'evening' && live && !!shift.inAt && !shift.outAt && nowMinutes != null && window.end > 0 && nowMinutes >= window.end
-  const missing = isShiftMissing(key, record, live) || eveningClosed
+  const unpaired = isShiftMissing(key, record, live)
+  const inClosed = !shift.inAt && !(noLunch && key === 'afternoon') && (punchClosed(key, 0, live, nowMinutes, schedule) || !!shift.outAt)
+  const outClosed = !shift.outAt && !(noLunch && key === 'morning') && (punchClosed(key, 1, live, nowMinutes, schedule) || unpaired)
+  const missing = unpaired || inClosed || outClosed
   return {
     key,
     window,
@@ -109,7 +144,9 @@ function fullTimeShift(
     lateLevel: shift.lateLevel,
     earlyMinutes: shift.earlyMinutes ?? 0,
     missing,
-    inProgress: live && !!shift.inAt && !shift.outAt && !missing,
+    inClosed,
+    outClosed,
+    inProgress: live && !!shift.inAt && !shift.outAt && !outClosed,
     workedMinutes: shift.workedMinutes,
     entry: null,
   }
@@ -145,7 +182,6 @@ export function fullTimeLedger(
 ): LedgerDay[] {
   const overtime = new Map(overtimeDays.map((o) => [o.date, o.workdays]))
   const nowMinutes = minuteOfDay(new Date().toISOString())
-  const closeEvening = !!schedule.evening && hhmm(schedule.evening.start) > hhmm(schedule.afternoonEnd)
   const windows = {
     morning: { start: hhmm(schedule.morningStart), end: hhmm(schedule.morningEnd) },
     afternoon: { start: hhmm(schedule.afternoonStart), end: hhmm(schedule.afternoonEnd) },
@@ -156,14 +192,15 @@ export function fullTimeLedger(
     const isToday = date === today
     // Ca tối hiện khi bộ phận có ca tối, hoặc ngày đó có chấm ca tối (đổi bộ phận giữa tháng).
     const eveningWindow = windows.evening ?? (record?.evening ? { start: 0, end: 0 } : null)
+    const noLunch = !!record && isWholeDayWithoutLunch(record)
     const shifts: LedgerShift[] = record
       ? [
-          fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, closeEvening),
-          fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday, nowMinutes, closeEvening),
+          fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, schedule, noLunch),
+          fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday, nowMinutes, schedule, noLunch),
           ...(eveningWindow
             ? [
                 record.evening
-                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday, nowMinutes, closeEvening)
+                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday, nowMinutes, schedule, noLunch)
                   : emptyShift('evening', eveningWindow),
               ]
             : []),
@@ -173,7 +210,6 @@ export function fullTimeLedger(
           emptyShift('afternoon', windows.afternoon),
           ...(windows.evening ? [emptyShift('evening', windows.evening)] : []),
         ]
-    const noLunch = !!record && isWholeDayWithoutLunch(record)
     return {
       date,
       isToday,
