@@ -95,7 +95,8 @@ export function ClockCard({ className }: { className?: string }) {
   const busy = punch.isPending || photoCheck.isPending || registerWifi.isPending || unregisterWifi.isPending
   const photoOk = !!photo && photoCheck.isSuccess
   const fence = data?.geofence ?? null
-  const geo = useGeolocation(!!fence && (mode === 'overtime' || !!nextSlot || canManageWifi))
+  const waitingForSlot = mode === 'shift' && !nextSlot && !!nextSlotOpensAt
+  const geo = useGeolocation(!!fence && (mode === 'overtime' || !!nextSlot || waitingForSlot || canManageWifi))
   const verdict = fence && geo.state.status !== 'off' ? geoVerdict(fence, geo.state) : null
   const locationOk = !verdict || verdict.allowed
   const wifi = data?.officeWifi
