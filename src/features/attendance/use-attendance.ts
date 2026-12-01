@@ -49,6 +49,8 @@ export function useAttendanceToday() {
     queryKey: [...KEY, 'today'],
     queryFn: () => get<AttendanceToday>('/attendance/today'),
     staleTime: 15_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   })
 }
 

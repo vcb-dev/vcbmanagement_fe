@@ -86,8 +86,10 @@ export interface AttendanceToday {
     assignedFloor?: 4 | 5 | 6 | 7 | null
   }
   record: AttendanceRecord | null
-  /** null = đã chấm đủ trong ngày. */
+  /** null = đã chấm đủ trong ngày, hoặc chưa tới giờ lượt kế. */
   nextSlot: AttendanceSlot | null
+  /** "HH:MM" khi lượt kế là vào ca chiều nhưng chưa tới giờ. */
+  nextSlotOpensAt: string | null
   face: FaceMe
 }
 
