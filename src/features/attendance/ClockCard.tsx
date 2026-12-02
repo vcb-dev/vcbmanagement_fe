@@ -68,12 +68,6 @@ function slotTime(schedule: WorkSchedule, slot: AttendanceSlot) {
 
 const isInSlot = (slot: AttendanceSlot) => slot.endsWith('_in')
 
-function forgotEveningOut(schedule: WorkSchedule, record: AttendanceRecord | null | undefined, nowMinutes: number) {
-  const evening = schedule.evening
-  if (!evening || toMinutes(evening.start) <= toMinutes(schedule.afternoonEnd)) return false
-  return !!record?.evening?.inAt && !record.evening.outAt && nowMinutes >= toMinutes(evening.end)
-}
-
 export function ClockCard({ className }: { className?: string }) {
   const { data: me } = useMe()
   const { data, isPending } = useAttendanceToday()
@@ -227,10 +221,6 @@ export function ClockCard({ className }: { className?: string }) {
         {data && mode === 'shift' && !nextSlot && nextSlotOpensAt ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
             Check-in ca {nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
-          </div>
-        ) : data && finished && forgotEveningOut(data.schedule, record, nowMinutes) ? (
-          <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            Đã qua {data.schedule.evening?.end}, hệ thống ghi nhận không check-out ca tối.
           </div>
         ) : data && finished ? (
           <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm">

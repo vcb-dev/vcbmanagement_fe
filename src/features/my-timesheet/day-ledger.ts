@@ -77,7 +77,7 @@ const CHECKOUT_GRACE = 30
  * Mốc này không còn chấm được. Ngày đã qua thì mọi mốc sáng/chiều đều đóng.
  * Hôm nay: vào sáng đóng từ 09:30, ra sáng từ 13:00, vào chiều từ 14:30.
  * Ra chiều: văn phòng và Kinh doanh còn đến hết ngày; Livestream đóng sau giờ ra 30 phút.
- * Kinh doanh: vào ca tối đóng từ 19:00. Giờ ra ca tối chỉ đóng khi đã vào mà quá giờ ra.
+ * Kinh doanh: vào ca tối đóng từ 19:00. Ra ca tối hôm nay còn đến 23:59; sang ngày sau, có vào mà không ra thì là không check-out.
  */
 function punchClosed(key: WorkShift, which: 0 | 1, isToday: boolean, now: number | null, schedule: WorkSchedule): boolean {
   if (key === 'evening') {
@@ -89,8 +89,7 @@ function punchClosed(key: WorkShift, which: 0 | 1, isToday: boolean, now: number
       if (!isToday) return true
       return now != null && now >= SALES_EVENING_IN_CLOSES
     }
-    if (!isToday) return false
-    return gap && now != null && now >= hhmm(evening.end)
+    return false
   }
   if (!isToday) return true
   if (now == null) return false
