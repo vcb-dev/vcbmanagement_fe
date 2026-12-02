@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -114,7 +114,6 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
     : null
   const [values, setValues] = useState<string[]>(() => current.map((t) => t ?? ''))
   const [note, setNote] = useState(adjustment?.note ?? '')
-  const [error, setError] = useState('')
   const [confirmRestore, setConfirmRestore] = useState(false)
   const kind = dayKind(record ?? undefined, detail.date === today)
   const name = displayName(detail.user)
@@ -142,17 +141,16 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    setError('')
     const times = values.slice(0, slotCount).map((v) => v || null) as DayTimes
     const trimmed = note.trim()
     if (times.every((t) => t === null)) {
-      return setError(
+      return toast.error(
         adjustment ? 'Cần ít nhất một mốc giờ. Muốn bỏ giờ đã bổ sung thì bấm Khôi phục giờ gốc' : 'Nhập ít nhất một mốc giờ',
       )
     }
     const orderError = slotOrderError(times)
-    if (orderError) return setError(orderError)
-    if (!trimmed) return setError('Cần ghi chú lý do bổ sung')
+    if (orderError) return toast.error(orderError)
+    if (!trimmed) return toast.error('Cần ghi chú lý do bổ sung')
     const sameTimes = times.every((t, i) => t === (current[i] ?? null))
     if (sameTimes && (!adjustment || adjustment.note === trimmed)) {
       toast.info('Không có thay đổi')
@@ -179,7 +177,7 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
               ? `Đã lưu giờ bổ sung ngày ${formatDayMonth(detail.date)} của ${name}`
               : `Giờ trùng giờ gốc, đã khôi phục ngày ${formatDayMonth(detail.date)} của ${name}`,
           ),
-        onError: (err) => setError(getApiErrorMessage(err)),
+        onError: (err) => toast.error(getApiErrorMessage(err)),
       },
     )
   }
@@ -194,7 +192,7 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
         },
         onError: (err) => {
           setConfirmRestore(false)
-          setError(getApiErrorMessage(err))
+          toast.error(getApiErrorMessage(err))
         },
       },
     )
@@ -283,8 +281,6 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
             </FieldDescription>
           </Field>
         )}
-
-        {error && <FieldError>{error}</FieldError>}
 
         {record && record.punches.length > 0 && (
           <div className="flex items-center justify-between gap-3 border-t pt-3">

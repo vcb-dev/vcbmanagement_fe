@@ -1,5 +1,6 @@
-import { AlertCircle, Lock, Minus, Plus, Trash2 } from 'lucide-react'
+import { Lock, Minus, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,6 @@ export function LeaveEditSheet({
 }: LeaveEditSheetProps) {
   const [entitledDays, setEntitledDays] = useState<number>(0)
   const [months, setMonths] = useState<number[]>(Array(12).fill(0))
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const saveMutation = useSaveLeaveRow()
@@ -49,7 +49,6 @@ export function LeaveEditSheet({
     if (row) {
       setEntitledDays(row.entitledDays)
       setMonths([...row.months])
-      setErrorMessage(null)
     }
   }, [row])
 
@@ -66,7 +65,6 @@ export function LeaveEditSheet({
 
   const handleSave = async () => {
     if (!row) return
-    setErrorMessage(null)
     try {
       await saveMutation.mutateAsync({
         id: row.id,
@@ -75,7 +73,7 @@ export function LeaveEditSheet({
       })
       onOpenChange(false)
     } catch (err) {
-      setErrorMessage(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -86,7 +84,7 @@ export function LeaveEditSheet({
       setConfirmDeleteOpen(false)
       onOpenChange(false)
     } catch (err) {
-      setErrorMessage(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
       setConfirmDeleteOpen(false)
     }
   }
@@ -284,13 +282,6 @@ export function LeaveEditSheet({
               </div>
             </div>
 
-            {/* Thông báo lỗi nếu có */}
-            {errorMessage && (
-              <div className="flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-                <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
           </div>
 
           <SheetFooter className="border-t">

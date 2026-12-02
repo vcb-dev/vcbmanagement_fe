@@ -1,5 +1,6 @@
 import { Info, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -145,8 +146,6 @@ export function LeaveRequestFormDialog({
   const [approverId, setApproverId] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [acknowledged, setAcknowledged] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
   /** Giờ mặc định theo ca của người gửi: về sớm lấy giờ hết ca chiều, còn lại lấy giờ vào ca sáng. */
   const defaultTime = (t: LeaveRequestType) =>
     (t === 'early_leave' ? schedule?.afternoonEnd : schedule?.morningStart)?.slice(0, 5) ?? (t === 'early_leave' ? '17:30' : '08:00')
@@ -165,7 +164,6 @@ export function LeaveRequestFormDialog({
     setReason('')
     setFiles([])
     setAcknowledged(false)
-    setError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -179,7 +177,6 @@ export function LeaveRequestFormDialog({
   function changeType(next: LeaveRequestType) {
     setType(next)
     setStartTime(defaultTime(next))
-    setError(null)
   }
 
   /** Cùng luật với máy chủ: trước giờ ra ca sáng là ca sáng; có ca tối thì từ giờ ra ca chiều trở đi là ca tối. */
@@ -209,10 +206,9 @@ export function LeaveRequestFormDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (missingFields.length) {
-      setError(`Còn thiếu: ${missingFields.join(', ')}.`)
+      toast.error(`Còn thiếu: ${missingFields.join(', ')}.`)
       return
     }
-    setError(null)
     try {
       const res = await create.mutateAsync({
         type,
@@ -230,7 +226,7 @@ export function LeaveRequestFormDialog({
       onCreated(res.data)
       onOpenChange(false)
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -451,7 +447,7 @@ export function LeaveRequestFormDialog({
               <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
                 Nếu chưa có sự đồng ý mà nghỉ thì coi là nghỉ không phép.
               </p>
-              <AttachmentDropzone files={files} onChange={setFiles} onError={setError} disabled={create.isPending} />
+              <AttachmentDropzone files={files} onChange={setFiles} onError={(message) => message && toast.error(message)} disabled={create.isPending} />
             </section>
 
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
@@ -464,13 +460,6 @@ export function LeaveRequestFormDialog({
               <span>Tôi đã nắm rõ quy định của công ty về việc nghỉ phép.</span>
             </label>
           </div>
-
-          {/* Ngoài vùng cuộn để bấm Gửi đơn là thấy ngay còn thiếu gì. */}
-          {error && (
-            <p role="alert" className="border-t bg-destructive/10 px-5 py-2.5 text-xs text-destructive">
-              {error}
-            </p>
-          )}
 
           <DialogFooter className="mx-0 mb-0 px-5 py-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={create.isPending}>

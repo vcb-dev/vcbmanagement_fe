@@ -10,8 +10,8 @@ import { LeaveRequestList } from './LeaveRequestList'
 import type { LeaveRequestPage } from './leave-requests.types'
 
 /**
- * Màn rộng: hai cột, danh sách đơn (có phân trang) bên trái, chi tiết đơn đang chọn bên phải (mặc định đơn đầu tiên).
- * Cột chi tiết dính ngay dưới thanh đầu trang khi cuộn, nên bấm đơn ở cuối danh sách dài vẫn thấy chi tiết tại chỗ.
+ * Màn rộng: hai cột cao bằng vùng nhìn, danh sách và chi tiết cuộn riêng. Trang không bị kéo dài theo số đơn,
+ * nên bấm đơn và thanh nút duyệt không phải tính lại layout cả trang.
  * Màn hẹp (điện thoại, máy tính bảng dọc): chỉ có danh sách, bấm một đơn thì chi tiết mở trong sheet phủ màn hình,
  * đóng sheet là về đúng chỗ đang xem trong danh sách. `selectedId` có sẵn (vd `?id=` trên URL) thì mở sheet ngay.
  * Trong sheet, duyệt / từ chối / rút đơn xong thì sheet tự đóng, về danh sách để mở đơn kế tiếp.
@@ -61,46 +61,44 @@ export function LeaveRequestBoard({
   }, [activeId])
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="flex min-w-0 flex-col gap-4">
-        {isPending && !data ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-24 w-full rounded-xl" />
-            ))}
-          </div>
-        ) : isError && !data ? (
-          <p className="rounded-xl border bg-card px-4 py-10 text-center text-sm text-destructive">
-            {getApiErrorMessage(error)}{' '}
-            <button type="button" className="underline" onClick={onRetry}>
-              Thử lại
-            </button>
-          </p>
-        ) : items.length === 0 ? (
-          <p className="rounded-xl border border-dashed bg-card/50 px-4 py-10 text-center text-sm text-muted-foreground">
-            {emptyText}
-          </p>
-        ) : (
-          <LeaveRequestList
-            items={items}
-            selectedId={wide ? activeId : selectedId}
-            onSelect={onSelect}
-            showUser={showUser}
-            hideStatus={hideStatus}
-          />
-        )}
+    <div className="grid grid-cols-1 gap-6 lg:h-[calc(100dvh-13rem)] lg:min-h-96 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="flex min-h-0 min-w-0 flex-col gap-4">
+        <div className="min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+          {isPending && !data ? (
+            <div className="space-y-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : isError && !data ? (
+            <p className="rounded-xl border bg-card px-4 py-10 text-center text-sm text-destructive">
+              {getApiErrorMessage(error)}{' '}
+              <button type="button" className="underline" onClick={onRetry}>
+                Thử lại
+              </button>
+            </p>
+          ) : items.length === 0 ? (
+            <p className="rounded-xl border border-dashed bg-card/50 px-4 py-10 text-center text-sm text-muted-foreground">
+              {emptyText}
+            </p>
+          ) : (
+            <LeaveRequestList
+              items={items}
+              selectedId={wide ? activeId : selectedId}
+              onSelect={onSelect}
+              showUser={showUser}
+              hideStatus={hideStatus}
+            />
+          )}
+        </div>
         {pageCount > 1 && (
-          <div className="flex justify-center">
+          <div className="flex shrink-0 justify-center">
             <PaginationBar page={page} pageCount={pageCount} onChange={onPageChange} />
           </div>
         )}
       </div>
       {wide ? (
-        // top 4.5rem = thanh đầu trang 3.5rem + 1rem cách; chi tiết dài hơn màn hình thì cuộn riêng trong cột.
-        <div
-          ref={detailRef}
-          className="sticky top-[4.5rem] max-h-[calc(100dvh-5.5rem)] min-w-0 self-start overflow-y-auto rounded-xl"
-        >
+        <div ref={detailRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl">
           <LeaveRequestDetailPanel id={activeId} showUser={showUser} />
         </div>
       ) : (

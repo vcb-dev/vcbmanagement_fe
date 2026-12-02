@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -45,7 +46,6 @@ export function FeedbackFormDialog({
   const [selectedUserId, setSelectedUserId] = useState<string>('')
   const [selectedSheetKey, setSelectedSheetKey] = useState<string>('')
   const [content, setContent] = useState('')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // Deduplicate users in available options
   const uniqueUsers = useMemo(() => {
@@ -72,10 +72,7 @@ export function FeedbackFormDialog({
 
   // Xoá form mỗi lần mở dialog.
   useEffect(() => {
-    if (open) {
-      setContent('')
-      setErrorMessage(null)
-    }
+    if (open) setContent('')
   }, [open])
 
   // Chọn nhân sự mặc định một lần sau khi tải xong, để danh sách tải lại không xoá lựa chọn đang có.
@@ -109,7 +106,6 @@ export function FeedbackFormDialog({
     const [type, sheetId] = selectedSheetKey.split(':')
     if (!type || !sheetId) return
 
-    setErrorMessage(null)
     try {
       const res = await createMutation.mutateAsync({
         sheetType: type as SheetType,
@@ -119,7 +115,7 @@ export function FeedbackFormDialog({
       onCreated(res.data)
       onOpenChange(false)
     } catch (err) {
-      setErrorMessage(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -223,12 +219,6 @@ export function FeedbackFormDialog({
                   className="resize-y text-base leading-relaxed pointer-fine:text-xs"
                 />
               </div>
-
-              {errorMessage && (
-                <div className="rounded-md bg-destructive/10 p-2.5 text-xs text-destructive">
-                  {errorMessage}
-                </div>
-              )}
             </div>
           )}
 

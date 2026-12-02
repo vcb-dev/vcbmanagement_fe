@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -55,18 +55,16 @@ function ManualForm({ month, row }: { month: string; row: FullTimeTimesheetRow }
   const [values, setValues] = useState(() =>
     Object.fromEntries(MANUAL_FIELDS.map((f) => [f.field, formatWorkdays(manualValue(row, f.field))])),
   )
-  const [error, setError] = useState('')
   const leaveLock = leaveLockReason(row)
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    setError('')
     const input: ManualInput = {}
     for (const f of MANUAL_FIELDS) {
       if (f.field === 'leaveDays' && leaveLock) continue
       const value = parseWorkdays(values[f.field], f.field)
       if (value === null) {
-        setError(
+        toast.error(
           f.field === 'leaveDays'
             ? `${f.short}: tính theo 0,5 ngày, từ 0 đến 31`
             : `${f.short}: nhập số từ 0 đến 31, tối đa 2 chữ số thập phân`,
@@ -90,7 +88,7 @@ function ManualForm({ month, row }: { month: string; row: FullTimeTimesheetRow }
             toast.success(text)
           }
         },
-        onError: (err) => setError(getApiErrorMessage(err)),
+        onError: (err) => toast.error(getApiErrorMessage(err)),
       },
     )
   }
@@ -122,7 +120,6 @@ function ManualForm({ month, row }: { month: string; row: FullTimeTimesheetRow }
           )
         })}
       </div>
-      {error && <FieldError>{error}</FieldError>}
       <div className="flex justify-end">
         <Button type="submit" disabled={update.isPending}>
           {update.isPending ? <Loader2 className="animate-spin" /> : <Check />}
@@ -145,7 +142,6 @@ function OvertimeForm({ month, row, initial }: { month: string; row: FullTimeTim
   const [items, setItems] = useState<OvertimeDraft[]>(() =>
     initial.map((o, i) => ({ key: i, date: o.date, workdays: formatOvertime(o.workdays) })),
   )
-  const [error, setError] = useState('')
   const days = daysOfMonth(month)
   const sum = items.reduce((n, i) => n + (Number(i.workdays.replace(',', '.')) || 0), 0)
 
@@ -153,16 +149,15 @@ function OvertimeForm({ month, row, initial }: { month: string; row: FullTimeTim
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)))
 
   function save() {
-    setError('')
     const seen = new Set<string>()
     const parsed: OvertimeDay[] = []
     for (const item of items) {
-      if (!item.date.startsWith(month)) return setError(`Chọn ngày trong ${formatMonth(month).toLowerCase()}`)
-      if (seen.has(item.date)) return setError(`Ngày ${formatDayMonth(item.date)} bị trùng`)
+      if (!item.date.startsWith(month)) return toast.error(`Chọn ngày trong ${formatMonth(month).toLowerCase()}`)
+      if (seen.has(item.date)) return toast.error(`Ngày ${formatDayMonth(item.date)} bị trùng`)
       seen.add(item.date)
       const value = parseOvertime(item.workdays)
       if (!value) {
-        return setError(`Ngày ${formatDayMonth(item.date)}: nhập số giờ tăng ca lớn hơn 0, số thập phân, tối đa 3 chữ số sau dấu phẩy, ví dụ 1,5 (1 giờ 30 phút) hoặc 0,25 (15 phút)`)
+        return toast.error(`Ngày ${formatDayMonth(item.date)}: nhập số giờ tăng ca lớn hơn 0, số thập phân, tối đa 3 chữ số sau dấu phẩy, ví dụ 1,5 (1 giờ 30 phút) hoặc 0,25 (15 phút)`)
       }
       parsed.push({ date: item.date, workdays: value })
     }
@@ -171,7 +166,7 @@ function OvertimeForm({ month, row, initial }: { month: string; row: FullTimeTim
       { id: row.id, items: parsed },
       {
         onSuccess: () => toast.success(`Đã lưu tăng ca của ${displayName(row.user)}`),
-        onError: (err) => setError(getApiErrorMessage(err)),
+        onError: (err) => toast.error(getApiErrorMessage(err)),
       },
     )
   }
@@ -216,7 +211,6 @@ function OvertimeForm({ month, row, initial }: { month: string; row: FullTimeTim
       ) : (
         <p className="text-sm text-muted-foreground">Chưa có ngày tăng ca nào.</p>
       )}
-      {error && <FieldError>{error}</FieldError>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           type="button"

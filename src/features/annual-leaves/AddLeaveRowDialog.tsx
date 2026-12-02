@@ -1,5 +1,5 @@
-import { AlertCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -43,7 +43,6 @@ export function AddLeaveRowDialog({
 
   const [selectedUserId, setSelectedUserId] = useState<string>('')
   const [entitledDays, setEntitledDays] = useState<number>(12)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // Chỉ điền mặc định một lần mỗi lần mở, để refetch không ghi đè lựa chọn đang nhập.
   const initializedRef = useRef(false)
@@ -54,7 +53,6 @@ export function AddLeaveRowDialog({
     }
     if (initializedRef.current || isLoading) return
     initializedRef.current = true
-    setErrorMessage(null)
     if (candidates.length > 0) {
       const first = candidates[0]
       setSelectedUserId(first.id)
@@ -78,7 +76,6 @@ export function AddLeaveRowDialog({
 
   const handleCreate = async () => {
     if (!selectedUserId) return
-    setErrorMessage(null)
     try {
       await createMutation.mutateAsync({
         userId: selectedUserId,
@@ -87,7 +84,7 @@ export function AddLeaveRowDialog({
       })
       onOpenChange(false)
     } catch (err) {
-      setErrorMessage(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -158,13 +155,6 @@ export function AddLeaveRowDialog({
                 ) : null}
               </div>
             </>
-          )}
-
-          {errorMessage && (
-            <div className="flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-              <AlertCircle className="size-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
           )}
         </div>
 
