@@ -10,12 +10,7 @@ import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDuration } from '@/lib/format'
 import { isManagerRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import {
-  type AttendanceRecord,
-  type AttendanceSlot,
-  type AttendanceToday,
-  type WorkSchedule,
-} from './attendance.types'
+import { type AttendanceSlot, type AttendanceToday, type WorkSchedule } from './attendance.types'
 import { AttendanceStatus } from './AttendanceStatus'
 import { CameraCapture } from './CameraCapture'
 import { useAttendanceToday, usePhotoCheck, usePunch, useRegisterOfficeWifi, useUnregisterOfficeWifi } from './use-attendance'
