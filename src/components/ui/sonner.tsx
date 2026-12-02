@@ -10,8 +10,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={dark ? 'dark' : 'light'}
       className="toaster group"
-      position="bottom-center"
-      offset="calc(1rem + env(safe-area-inset-bottom, 0px))"
+      position="top-right"
+      offset={{ top: 'calc(3.5rem + env(safe-area-inset-top, 0px) + 0.75rem)', right: '1rem' }}
       duration={2800}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -23,6 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: 'cn-toast',
+          success: '!bg-emerald-600 !text-white',
         },
         style: {
           background: dark ? '#27272a' : '#18181b',
