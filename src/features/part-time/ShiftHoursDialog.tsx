@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -44,7 +45,6 @@ export function ShiftHoursDialog({
   const [kind, setKind] = useState<'online' | 'manual'>('manual')
   const [hours, setHours] = useState<string>('')
   const [note, setNote] = useState('')
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const upsert = useUpsertShiftEntry()
@@ -64,7 +64,6 @@ export function ShiftHoursDialog({
         setHours(formatHours(shift.minutes))
         setNote('')
       }
-      setErrorMsg(null)
       setConfirmDeleteOpen(false)
     }
   }, [open, shift, maxHours])
@@ -81,16 +80,15 @@ export function ShiftHoursDialog({
 
     const numHours = Number(hours)
     if (isNaN(numHours) || numHours < 0) {
-      setErrorMsg('Số giờ không hợp lệ')
+      toast.error('Số giờ không hợp lệ')
       return
     }
     if (numHours > maxHours) {
-      setErrorMsg(`Số giờ tối đa của ca này là ${maxHours}`)
+      toast.error(`Số giờ tối đa của ca này là ${maxHours}`)
       return
     }
 
     try {
-      setErrorMsg(null)
       await upsert.mutateAsync({
         userId: user.id,
         workDate: date,
@@ -101,19 +99,18 @@ export function ShiftHoursDialog({
       })
       onOpenChange(false)
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
   const handleDelete = async () => {
     if (!shift.entry) return
     try {
-      setErrorMsg(null)
       await deleteEntry.mutateAsync(shift.entry.id)
       setConfirmDeleteOpen(false)
       onOpenChange(false)
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
       setConfirmDeleteOpen(false)
     }
   }
@@ -215,12 +212,6 @@ export function ShiftHoursDialog({
                   placeholder="Nhập lý do điều chỉnh hoặc làm online (không bắt buộc)..."
                 />
               </div>
-
-              {errorMsg && (
-                <div className="rounded-md bg-destructive/10 p-2.5 text-xs text-destructive">
-                  {errorMsg}
-                </div>
-              )}
             </div>
 
             <DialogFooter className="flex-row items-center justify-between sm:justify-between">

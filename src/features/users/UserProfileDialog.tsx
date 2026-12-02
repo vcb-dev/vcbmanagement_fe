@@ -80,8 +80,6 @@ export function UserProfileDialog({
   const [active, setActive] = useState(user?.isActive === false ? 'inactive' : 'active')
   const initialManager = managerLink?.source === 'manual' ? (managerLink.manager?.id ?? NONE) : FROM_HRM
   const [manager, setManager] = useState(initialManager)
-  const [error, setError] = useState('')
-
   const selected = departments.find((d) => d.id === departmentId)
   const pending = update.isPending || create.isPending || updateManager.isPending
   // Người đang hoạt động (và người quản lý hiện tại dù đã ngừng, để ô chọn vẫn hiện đúng tên).
@@ -105,14 +103,13 @@ export function UserProfileDialog({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    setError('')
     if (!user) return addUser()
     try {
       await update.mutateAsync({ id: user.id, input: { ...profileInput(), isActive: active === 'active' } })
       if (manager !== initialManager) await updateManager.mutateAsync({ userId: user.id, input: managerInput() })
       onClose()
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -129,7 +126,7 @@ export function UserProfileDialog({
     try {
       created = await create.mutateAsync({ email: value, ...profileInput() })
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
       return
     }
     onCreated?.(created)
@@ -333,7 +330,6 @@ export function UserProfileDialog({
               {user ? 'Lưu' : 'Thêm nhân sự'}
             </Button>
             {/* Đặt sau nút: điện thoại (cột đảo ngược) hiện trên nút, màn rộng đưa sang trái. */}
-            {error && <FieldError className="sm:order-first sm:mr-auto">{error}</FieldError>}
           </DialogFooter>
         </form>
       </DialogContent>

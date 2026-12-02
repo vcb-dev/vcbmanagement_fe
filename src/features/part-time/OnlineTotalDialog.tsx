@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,31 +27,26 @@ export function OnlineTotalDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const [hours, setHours] = useState<string>(String(currentHours))
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const setTotal = useSetOnlineTotal()
 
   useEffect(() => {
-    if (open) {
-      setHours(String(currentHours))
-      setErrorMsg(null)
-    }
+    if (open) setHours(String(currentHours))
   }, [open, currentHours])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const numHours = parseFloat(hours)
     if (isNaN(numHours) || numHours < 0 || numHours > 9999.99) {
-      setErrorMsg('Số giờ phải là số từ 0 đến 9999.99')
+      toast.error('Số giờ phải là số từ 0 đến 9999.99')
       return
     }
 
     try {
-      setErrorMsg(null)
       await setTotal.mutateAsync({ sheetId, hours: numHours })
       onOpenChange(false)
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -82,12 +78,6 @@ export function OnlineTotalDialog({
                 required
               />
             </div>
-
-            {errorMsg && (
-              <div className="rounded-md bg-destructive/10 p-2.5 text-xs text-destructive">
-                {errorMsg}
-              </div>
-            )}
           </div>
 
           <DialogFooter>

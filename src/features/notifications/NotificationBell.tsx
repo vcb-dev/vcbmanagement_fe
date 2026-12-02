@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, FileClock, Loader2, UserRound } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -51,6 +51,8 @@ type LeaveResult = LeaveNotifications['decided'][number]
  */
 export function NotificationBell({ className }: { className?: string }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { data: punch } = usePendingNotices(true)
   const { data: leave } = useLeaveNotifications()
   const ack = useAcknowledgeNotices()
@@ -99,6 +101,86 @@ export function NotificationBell({ className }: { className?: string }) {
     ...(ack.isPending ? [...(ack.variables?.reminderIds ?? []), ...(ack.variables?.alertIds ?? [])] : []),
     ...(seen.isPending ? (seen.variables ?? results.map((r) => r.id)) : []),
   ])
+  const toasted = useRef(new Set<string>())
+  useEffect(() => {
+    const live = new Set<string>()
+    const once = (id: string, emit: () => void) => {
+      live.add(id)
+      if (toasted.current.has(id)) return
+      toasted.current.add(id)
+      emit()
+    }
+    for (const r of punch?.reminders ?? []) {
+      once(`reminder:${r.id}`, () =>
+        toast.warning(`Bạn ${missedText(r)}`, {
+          id: `reminder:${r.id}`,
+          description: `${dueLabel(r)} · đã nhắc ${r.sentCount} lần`,
+          duration: 8000,
+          action: {
+            label: 'Đã nhận',
+            onClick: () => ack.mutate({ reminderIds: [r.id] }, { onError: (err) => toast.error(getApiErrorMessage(err)) }),
+          },
+          cancel:
+            r.open && pathname !== '/attendance' ? { label: 'Chấm công', onClick: () => navigate('/attendance') } : undefined,
+        }),
+      )
+    }
+    for (const r of leave?.decided ?? []) {
+      const approved = r.status === 'approved'
+      once(`result:${r.id}`, () =>
+        (approved ? toast.success : toast.error)(`Đơn ${r.summary} ${approved ? 'đã được duyệt' : 'bị từ chối'}`, {
+          id: `result:${r.id}`,
+          description: [r.reviewer, !approved && r.reviewNote ? `Lý do: ${r.reviewNote}` : null].filter(Boolean).join(' · ') || undefined,
+          duration: 8000,
+          action: {
+            label: 'Đã xem',
+            onClick: () => seen.mutate([r.id], { onError: (err) => toast.error(getApiErrorMessage(err)) }),
+          },
+        }),
+      )
+    }
+    for (const r of leave?.toReview.items ?? []) {
+      once(`review:${r.id}`, () =>
+        toast.info(`${r.requester} xin ${r.summary}`, {
+          id: `review:${r.id}`,
+          description: `Gửi lúc ${formatDateTime(r.createdAt)}`,
+          duration: 8000,
+          action: { label: 'Duyệt', onClick: () => navigate(r.link) },
+        }),
+      )
+    }
+    const reviewTotal = leave?.toReview.total ?? 0
+    const shownReviews = leave?.toReview.items.length ?? 0
+    if (reviewTotal > shownReviews) {
+      once('review:more', () =>
+        toast.info(`Còn ${reviewTotal} đơn chờ duyệt`, {
+          id: 'review:more',
+          duration: 8000,
+          action: { label: 'Xem hết', onClick: () => navigate('/leave-requests?status=pending') },
+        }),
+      )
+    }
+    for (const a of punch?.alerts ?? []) {
+      once(`alert:${a.id}`, () =>
+        toast.warning(`${a.person.name} ${missedText(a)}`, {
+          id: `alert:${a.id}`,
+          description: `${a.person.department ? `${a.person.department} · ` : ''}${dueLabel(a)}`,
+          duration: 8000,
+          action: {
+            label: 'Đã nhận',
+            onClick: () => ack.mutate({ alertIds: [a.id] }, { onError: (err) => toast.error(getApiErrorMessage(err)) }),
+          },
+        }),
+      )
+    }
+    for (const id of [...toasted.current]) {
+      if (!live.has(id)) {
+        toasted.current.delete(id)
+        toast.dismiss(id)
+      }
+    }
+  }, [punch, leave, pathname, navigate, ack, seen])
+
   const onError = (err: unknown) => toast.error(getApiErrorMessage(err))
   const acknowledge = (input: { reminderIds?: string[]; alertIds?: string[] }) => ack.mutate(input, { onError })
   const markSeen = (ids?: string[]) => seen.mutate(ids, { onError })

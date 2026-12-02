@@ -1,8 +1,9 @@
 import { Check, Loader2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { EmploymentType } from '@/features/auth/auth.types'
@@ -37,15 +38,13 @@ export function LateThresholdFormDialog({
   const [minutes, setMinutes] = useState(threshold ? String(threshold.thresholdMinutes) : '')
   const [departmentId, setDepartmentId] = useState(source?.departmentId ?? ALL)
   const [employmentType, setEmploymentType] = useState<string>(source?.employmentType ?? ALL)
-  const [error, setError] = useState('')
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const value = Number(minutes)
     if (minutes.trim() === '' || !Number.isInteger(value) || value < 1 || value > MAX_MINUTES) {
-      return setError(`Mốc phải là số phút nguyên từ 1 đến ${MAX_MINUTES}.`)
+      return toast.error(`Mốc phải là số phút nguyên từ 1 đến ${MAX_MINUTES}.`)
     }
-    setError('')
     save.mutate(
       {
         id: threshold?.id,
@@ -55,7 +54,7 @@ export function LateThresholdFormDialog({
           employmentType: employmentType === ALL ? null : (employmentType as EmploymentType),
         },
       },
-      { onSuccess: onClose, onError: (err) => setError(getApiErrorMessage(err)) },
+      { onSuccess: onClose, onError: (err) => toast.error(getApiErrorMessage(err)) },
     )
   }
 
@@ -117,7 +116,6 @@ export function LateThresholdFormDialog({
                 </Select>
               </Field>
             </div>
-            {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>

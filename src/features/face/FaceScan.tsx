@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Check, Loader2, ScanFace, ShieldAlert, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
@@ -109,7 +110,9 @@ export function FaceScan({
         reconnectsRef.current += 1
         setHint('Đang kết nối lại máy chủ…')
       } else {
-        setError(getApiErrorMessage(err))
+        const message = getApiErrorMessage(err)
+        setError(message)
+        toast.error(message)
         stop()
         sessionRef.current = null
         setSessionId(null)
@@ -124,6 +127,7 @@ export function FaceScan({
     const video = videoRef.current
     if (!video) {
       setError('Không tìm thấy khung camera')
+      toast.error('Không tìm thấy khung camera')
       return
     }
     try {
@@ -146,7 +150,9 @@ export function FaceScan({
       setSaving(false)
     } catch (err) {
       stop()
-      setError(getApiErrorMessage(err))
+      const message = getApiErrorMessage(err)
+      setError(message)
+      toast.error(message)
     }
   }
 

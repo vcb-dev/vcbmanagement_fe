@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,7 +29,6 @@ export function DisputeDialog({
   initialContent?: string
 }) {
   const [content, setContent] = useState(initialContent)
-  const [error, setError] = useState<string | null>(null)
   const dispute = useDisputeSheet()
   const createFeedback = useCreateFeedback()
   const isPending = dispute.isPending || createFeedback.isPending
@@ -37,16 +37,15 @@ export function DisputeDialog({
     e.preventDefault()
     const trimmed = content.trim()
     if (!trimmed) {
-      setError('Nhập nội dung báo sai')
+      toast.error('Nhập nội dung báo sai')
       return
     }
     if (trimmed.length > 2000) {
-      setError('Nội dung báo sai tối đa 2000 ký tự')
+      toast.error('Nội dung báo sai tối đa 2000 ký tự')
       return
     }
 
     try {
-      setError(null)
       if (sheetType === 'part_time') {
         await dispute.mutateAsync({ id: sheetId, content: trimmed })
       } else {
@@ -59,7 +58,7 @@ export function DisputeDialog({
       setContent('')
       onOpenChange(false)
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -77,22 +76,14 @@ export function DisputeDialog({
           <div className="py-4 space-y-2">
             <Textarea
               value={content}
-              onChange={(e) => {
-                setContent(e.target.value)
-                if (error) setError(null)
-              }}
+              onChange={(e) => setContent(e.target.value)}
               placeholder="Ví dụ: Ngày 04/11 tôi làm online buổi chiều nhưng chưa thấy tính công."
               rows={4}
               autoFocus
               maxLength={2000}
               required
             />
-            <div className="flex justify-between text-xs text-muted-foreground">
-              {error ? (
-                <span className="text-destructive font-medium">{error}</span>
-              ) : (
-                <span />
-              )}
+            <div className="flex justify-end text-xs text-muted-foreground">
               <span>{content.length}/2000</span>
             </div>
           </div>

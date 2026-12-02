@@ -1,8 +1,9 @@
 import { Check, Loader2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { eveningOrderValid, shiftOrderValid, type Department, type DepartmentInput, type ShiftTimes } from './departments.types'
@@ -41,22 +42,19 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
         }
       : EMPTY,
   )
-  const [error, setError] = useState('')
-
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const name = form.name.trim().replace(/\s+/g, ' ')
-    if (!name) return setError('Nhập tên bộ phận.')
-    if (TIME_FIELDS.some(({ key }) => !form[key])) return setError('Nhập đủ 4 mốc giờ.')
-    if (!shiftOrderValid(form)) return setError('Giờ phải theo thứ tự: vào sáng < ra sáng ≤ vào chiều < ra chiều.')
+    if (!name) return toast.error('Nhập tên bộ phận.')
+    if (TIME_FIELDS.some(({ key }) => !form[key])) return toast.error('Nhập đủ 4 mốc giờ.')
+    if (!shiftOrderValid(form)) return toast.error('Giờ phải theo thứ tự: vào sáng < ra sáng ≤ vào chiều < ra chiều.')
     const eveningErr = eveningOrderValid(form.afternoonEnd, form.eveningStart, form.eveningEnd)
-    if (eveningErr) return setError(eveningErr)
-    setError('')
+    if (eveningErr) return toast.error(eveningErr)
     const eveningStart = form.eveningStart?.trim() || null
     const eveningEnd = form.eveningEnd?.trim() || null
     save.mutate(
       { id: department?.id, input: { ...form, name, eveningStart, eveningEnd } },
-      { onSuccess: onClose, onError: (err) => setError(getApiErrorMessage(err)) },
+      { onSuccess: onClose, onError: (err) => toast.error(getApiErrorMessage(err)) },
     )
   }
 
@@ -121,7 +119,6 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
                 Để trống nếu bộ phận không có ca tối.
               </p>
             </div>
-            {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>

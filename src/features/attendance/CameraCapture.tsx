@@ -1,6 +1,7 @@
 import { Camera, CameraOff, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
@@ -76,6 +77,7 @@ export function CameraCapture({
     } catch (err) {
       stop()
       setError(cameraErrorMessage(err))
+      toast.error(cameraErrorMessage(err))
       setState('error')
     }
   }
@@ -91,6 +93,7 @@ export function CameraCapture({
       const blob = await videoToJpeg(video, MAX_WIDTH, JPEG_QUALITY)
       if (!blob) {
         setError('Không lấy được ảnh. Hãy chụp lại.')
+        toast.error('Không lấy được ảnh. Hãy chụp lại.')
         return
       }
       stop()
@@ -98,6 +101,7 @@ export function CameraCapture({
       onChange(blob)
     } catch {
       setError('Không lấy được ảnh. Hãy chụp lại.')
+      toast.error('Không lấy được ảnh. Hãy chụp lại.')
     }
   }
 

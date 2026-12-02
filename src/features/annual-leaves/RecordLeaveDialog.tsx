@@ -1,5 +1,5 @@
-import { AlertCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -51,13 +51,11 @@ export function RecordLeaveDialog({
   const [selectedRowId, setSelectedRowId] = useState<string>('')
   const [month, setMonth] = useState<number>(defaultMonth)
   const [days, setDays] = useState<number>(1)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const recordMutation = useRecordLeave()
 
   useEffect(() => {
     if (open) {
-      setErrorMessage(null)
       setDays(1)
       const m = year === currentYear ? currentMonth : 1
       setMonth(m)
@@ -85,7 +83,6 @@ export function RecordLeaveDialog({
 
   const handleRecord = async () => {
     if (!selectedRowId) return
-    setErrorMessage(null)
     try {
       await recordMutation.mutateAsync({
         id: selectedRowId,
@@ -94,7 +91,7 @@ export function RecordLeaveDialog({
       })
       onOpenChange(false)
     } catch (err) {
-      setErrorMessage(getApiErrorMessage(err))
+      toast.error(getApiErrorMessage(err))
     }
   }
 
@@ -221,13 +218,6 @@ export function RecordLeaveDialog({
                   {nextRemaining < 0 && ' (vượt phép có đến nay)'}
                 </span>
               </div>
-            </div>
-          )}
-
-          {errorMessage && (
-            <div className="flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-              <AlertCircle className="size-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
             </div>
           )}
         </div>

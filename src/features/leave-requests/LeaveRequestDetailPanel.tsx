@@ -1,5 +1,6 @@
 import { AlertTriangle, ExternalLink, FileText, Loader2, Paperclip } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -154,15 +155,13 @@ function ReviewForm({
 }) {
   const action = useLeaveRequestAction()
   const [note, setNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const pending = action.isPending
 
   async function run(kind: 'approve' | 'reject') {
     if (kind === 'reject' && !note.trim()) {
-      setError('Nhập lý do để nhân sự biết vì sao đơn không được duyệt')
+      toast.error('Nhập lý do để nhân sự biết vì sao đơn không được duyệt')
       return
     }
-    setError(null)
     try {
       await action.mutateAsync({ id: detail.id, action: kind, note })
       setNote('')
@@ -183,20 +182,18 @@ function ReviewForm({
         onChange={(e) => setNote(e.target.value)}
         maxLength={1000}
         rows={2}
-        className="resize-y"
+        className="resize-none"
         placeholder={detail.status === 'approved' ? 'Lý do huỷ duyệt' : 'Ví dụ: Đồng ý, nhớ bàn giao đầy đủ'}
       />
-      {error && <p className="text-xs text-destructive">{error}</p>}
-      {/* Điện thoại: hai nút chia đôi hàng cho dễ bấm. */}
-      <div className="flex flex-wrap justify-end gap-2 *:flex-1 sm:*:flex-none">
+      <div className="flex justify-end gap-2">
         {detail.canReject && (
-          <Button variant="outline" onClick={() => void run('reject')} disabled={pending}>
+          <Button variant="outline" className="shrink-0 transition-colors" onClick={() => void run('reject')} disabled={pending}>
             {pending && action.variables?.action === 'reject' && <Loader2 className="animate-spin" />}
             {detail.status === 'approved' ? 'Huỷ duyệt' : 'Từ chối'}
           </Button>
         )}
         {detail.canApprove && (
-          <Button onClick={() => void run('approve')} disabled={pending}>
+          <Button className="shrink-0 transition-colors" onClick={() => void run('approve')} disabled={pending}>
             {pending && action.variables?.action === 'approve' && <Loader2 className="animate-spin" />}
             {detail.status === 'rejected' ? 'Duyệt lại' : 'Duyệt đơn'}
           </Button>
@@ -357,8 +354,8 @@ export function LeaveRequestDetailPanel({
       {canReview && <ReviewForm key={detail.id} detail={detail} variant={variant} onDone={onDone} />}
 
       {detail.canCancel && (
-        <div className={cn('flex justify-end border-t pt-4 *:flex-1 sm:*:flex-none', !card && !canReview && STICKY_FOOTER)}>
-          <Button variant="outline" onClick={() => setConfirmCancel(true)}>
+        <div className={cn('flex justify-end border-t pt-4', !card && !canReview && STICKY_FOOTER)}>
+          <Button variant="outline" className="shrink-0 transition-colors" onClick={() => setConfirmCancel(true)}>
             Rút đơn
           </Button>
         </div>
