@@ -199,6 +199,7 @@ export function fullTimeLedger(
     // Ca tối hiện khi bộ phận có ca tối, hoặc ngày đó có chấm ca tối (đổi bộ phận giữa tháng).
     const eveningWindow = windows.evening ?? (record?.evening ? { start: 0, end: 0 } : null)
     const noLunch = !!record && isWholeDayWithoutLunch(record)
+    const live = isToday && !isSunday(date)
     const shifts: LedgerShift[] = record
       ? [
           fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, schedule, noLunch),
@@ -207,14 +208,14 @@ export function fullTimeLedger(
             ? [
                 record.evening
                   ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday, nowMinutes, schedule, noLunch)
-                  : emptyShift('evening', eveningWindow),
+                  : closeEmpty(emptyShift('evening', eveningWindow), live, nowMinutes, schedule),
               ]
             : []),
         ]
       : [
-          emptyShift('morning', windows.morning),
-          emptyShift('afternoon', windows.afternoon),
-          ...(windows.evening ? [emptyShift('evening', windows.evening)] : []),
+          closeEmpty(emptyShift('morning', windows.morning), live, nowMinutes, schedule),
+          closeEmpty(emptyShift('afternoon', windows.afternoon), live, nowMinutes, schedule),
+          ...(windows.evening ? [closeEmpty(emptyShift('evening', windows.evening), live, nowMinutes, schedule)] : []),
         ]
     return {
       date,
@@ -234,6 +235,15 @@ export function fullTimeLedger(
       unpunched: !record && !isToday && !isSunday(date),
     }
   })
+}
+
+/** Hôm nay chưa có giờ mà đã hết cửa sổ thì đánh dấu thiếu, để ô hiện không check-in / không check-out. */
+function closeEmpty(shift: LedgerShift, live: boolean, nowMinutes: number | null, schedule: WorkSchedule): LedgerShift {
+  if (!live) return shift
+  const inClosed = punchClosed(shift.key, 0, true, nowMinutes, schedule)
+  const outClosed = punchClosed(shift.key, 1, true, nowMinutes, schedule)
+  if (!inClosed && !outClosed) return shift
+  return { ...shift, inClosed, outClosed, missing: true }
 }
 
 function emptyShift(key: WorkShift, window: LedgerShift['window']): LedgerShift {

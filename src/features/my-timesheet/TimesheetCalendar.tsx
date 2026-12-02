@@ -334,7 +334,7 @@ function WeekTable({
                 </tr>
               )
             }
-            const hasTimes = !!day && day.shifts.some((s) => s.mode !== 'none')
+            const hasTimes = !!day && day.shifts.some((s) => s.mode !== 'none' || s.inClosed || s.outClosed)
             const status = day ? dayStatus(day, variant) : null
             const label = !day ? 'Chưa tới' : day.kind === 'sunday' ? 'Chủ nhật · nghỉ' : status!.text
             return (
@@ -415,7 +415,7 @@ function WeekList({
     <ul className={cn('divide-y divide-foreground/15', className)}>
       {rows.map(({ date, day }) => {
         const status = day ? dayStatus(day, variant) : { text: 'Chưa tới', tone: 'muted' as const }
-        const active = day?.shifts.filter((s) => s.mode !== 'none') ?? []
+        const active = day?.shifts.filter((s) => s.mode !== 'none' || s.inClosed || s.outClosed) ?? []
         const metric = !day
           ? ''
           : variant === 'full_time'
