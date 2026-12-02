@@ -3,7 +3,7 @@ import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets
 import type { WorkShift } from '@/features/part-time/part-time.types'
 import { formatDayMonth, formatDuration, formatTime, weekdayShort } from '@/lib/format'
 import { lateLevelLabel } from '@/lib/late-levels'
-import { SHIFT_NAME, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
+import { SHIFT_NAME, isSunday, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
 
 export type LedgerVariant = 'full_time' | 'part_time'
 
@@ -134,7 +134,7 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
     if (day.unpunched) return { text: 'Chưa có công', tone: 'muted' }
     return variant === 'full_time' ? { text: 'Không chấm công', tone: 'error' } : { text: 'Không làm', tone: 'muted' }
   }
-  if (day.kind === 'sunday') return { text: 'Nghỉ', tone: 'muted' }
+  if (day.kind === 'off') return { text: day.dayOffNote || 'Nghỉ', tone: 'muted' }
   if (day.overtime > 0) return { text: `Tăng ca ${formatOvertime(day.overtime)} giờ`, tone: 'ot' }
   if (variant === 'part_time') {
     if (day.kind === 'online') return { text: `Online ${formatDuration(day.onlineMinutes)}`, tone: 'info' }
@@ -142,6 +142,12 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   }
   if (day.kind === 'half') return { text: 'Nửa ngày', tone: 'muted' }
   return { text: 'Đủ công', tone: 'ok' }
+}
+
+/** Nhãn đầy đủ của ngày nghỉ không chấm công: "Nghỉ · Nghỉ lễ Quốc khánh", "Chủ nhật · nghỉ" hoặc "Ngày nghỉ". */
+export function dayOffLabel(day: LedgerDay): string {
+  if (day.dayOffNote) return `Nghỉ · ${day.dayOffNote}`
+  return isSunday(day.date) ? 'Chủ nhật · nghỉ' : 'Ngày nghỉ'
 }
 
 /** "07:54 – 17:34": giờ vào đầu tiên và giờ ra cuối cùng trong ngày; trống khi không có ca nào có giờ. */

@@ -1,0 +1,122 @@
+import { CircleCheck, RotateCcw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { formatDayMonth } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { OFF_HATCH, WEEKDAY_NAME, isDefaultDayOff, type CalendarDay, type DraftDay } from './work-calendar.types'
+
+const OPTIONS = [
+  { dayOff: false, label: 'Đi làm', hint: 'Có trong công chuẩn' },
+  { dayOff: true, label: 'Nghỉ', hint: 'Ngoài công chuẩn' },
+] as const
+
+/**
+ * Sửa một ngày trong khung mở ra cạnh ô lịch: chọn Đi làm / Nghỉ (hai ô chọn có hình ô lịch thu nhỏ, giống trên lịch),
+ * ghi lý do nghỉ, hoặc về mặc định. Mọi thay đổi vào bản nháp; chỉ lưu khi bấm Lưu lịch ở thanh dưới cùng.
+ * Khung chia ba phần đầu / thân / chân như các khung khác của màn; `PopoverContent` để `p-0`.
+ */
+export function DayEditor({
+  day,
+  edit,
+  onChange,
+  onDone,
+}: {
+  day: CalendarDay
+  edit: DraftDay
+  onChange: (patch: Partial<DraftDay>) => void
+  onDone: () => void
+}) {
+  const fallbackOff = isDefaultDayOff(day)
+  const custom = edit.dayOff !== fallbackOff || edit.note.trim() !== ''
+  const noteId = `day-note-${day.date}`
+
+  return (
+    <div>
+      <div className="border-b border-b-foreground/10 px-4 pt-3.5 pb-3">
+        <p className="text-[15px] leading-5 font-semibold">
+          {WEEKDAY_NAME[day.weekday]}, {formatDayMonth(day.date)}
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Mặc định {fallbackOff ? 'nghỉ' : 'đi làm'}
+          {edit.dayOff !== fallbackOff && <span className="font-medium text-primary"> · đã đổi</span>}
+        </p>
+      </div>
+
+      <div className="space-y-3 px-4 py-3.5">
+        <div role="radiogroup" aria-label={`Ngày ${formatDayMonth(day.date)}`} className="grid grid-cols-2 gap-2">
+          {OPTIONS.map((o) => {
+            const active = edit.dayOff === o.dayOff
+            return (
+              <button
+                key={o.label}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onChange({ dayOff: o.dayOff })}
+                className={cn(
+                  'relative flex min-w-0 flex-col items-start gap-2 rounded-lg border p-2.5 text-left transition-colors outline-none',
+                  'focus-visible:ring-2 focus-visible:ring-ring/50',
+                  active
+                    ? 'border-primary bg-primary/[0.04] ring-1 ring-primary'
+                    : 'border-foreground/15 hover:border-foreground/35 hover:bg-muted/40',
+                )}
+              >
+                {/* Ô lịch thu nhỏ: đúng kiểu ô của ngày đó trên lịch khi chọn. */}
+                <span
+                  aria-hidden
+                  style={o.dayOff ? OFF_HATCH : undefined}
+                  className={cn(
+                    'h-6 w-8 rounded-[5px] border',
+                    o.dayOff ? 'border-foreground/15 bg-muted/70' : 'border-foreground/25 bg-card',
+                  )}
+                />
+                <span className="min-w-0">
+                  <span className={cn('block text-sm leading-5 font-semibold', !active && 'text-foreground/80')}>{o.label}</span>
+                  <span className="block text-[11px] leading-4 text-muted-foreground">{o.hint}</span>
+                </span>
+                {active && <CircleCheck aria-hidden className="absolute top-2 right-2 size-4 text-primary" />}
+              </button>
+            )
+          })}
+        </div>
+
+        {edit.dayOff && (
+          <div className="space-y-1.5">
+            <Label htmlFor={noteId} className="text-xs font-medium">
+              Lý do nghỉ <span className="font-normal text-muted-foreground">· không bắt buộc</span>
+            </Label>
+            <Input
+              id={noteId}
+              value={edit.note}
+              maxLength={120}
+              placeholder={day.weekday === 0 ? 'vd: Nghỉ cuối tuần' : 'vd: Nghỉ lễ Quốc khánh'}
+              onChange={(e) => onChange({ note: e.target.value })}
+              onKeyDown={(e) => e.key === 'Enter' && onDone()}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-t-foreground/10 bg-muted/30 px-3 py-2.5">
+        {custom ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground hover:text-foreground pointer-coarse:h-10"
+            onClick={() => onChange({ dayOff: fallbackOff, note: '' })}
+          >
+            <RotateCcw />
+            Về mặc định
+          </Button>
+        ) : (
+          <span />
+        )}
+        <Button type="button" size="sm" className="min-w-16 pointer-coarse:h-10" onClick={onDone}>
+          Xong
+        </Button>
+      </div>
+    </div>
+  )
+}

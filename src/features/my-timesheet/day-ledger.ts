@@ -27,13 +27,18 @@ export interface LedgerShift {
   entry: PartTimeShiftView['entry']
 }
 
-export type LedgerDayKind = 'worked' | 'half' | 'online' | 'missing' | 'live' | 'absent' | 'sunday'
+/** `off`: ngày nghỉ theo lịch ngày nghỉ của tháng (mặc định Chủ nhật) mà không chấm công. */
+export type LedgerDayKind = 'worked' | 'half' | 'online' | 'missing' | 'live' | 'absent' | 'off'
 
 export interface LedgerDay {
   date: string
   isToday: boolean
   kind: LedgerDayKind
   shifts: LedgerShift[]
+  /** Ngày nghỉ theo lịch ngày nghỉ của tháng (Chủ nhật nghỉ, ngày lễ…); part-time luôn theo Chủ nhật. */
+  dayOff: boolean
+  /** Ghi chú của ngày nghỉ, vd "Nghỉ lễ Quốc khánh"; null khi không có. */
+  dayOffNote: string | null
   /** Vào sáng, ra chiều, không chấm trưa: vẫn đủ ngày. */
   noLunch: boolean
   workedMinutes: number | null
@@ -63,7 +68,7 @@ export const LEDGER_KIND_LABEL: Record<LedgerDayKind, string> = {
   missing: 'Thiếu mốc',
   live: 'Đang làm',
   absent: 'Không chấm công',
-  sunday: 'Chủ nhật',
+  off: 'Ngày nghỉ',
 }
 
 /** Cùng mốc với BE: hết giờ vào thì hiện thiếu mốc đó, không đợi đủ cả vào và ra. */
@@ -120,6 +125,28 @@ export function isSunday(ymd: string): boolean {
   return new Date(`${ymd}T00:00:00Z`).getUTCDay() === 0
 }
 
+/** Lịch ngày nghỉ của tháng đang xem: ngày nào nghỉ và ghi chú của ngày đó. */
+export interface DayOffCalendar {
+  isDayOff: (ymd: string) => boolean
+  noteOf: (ymd: string) => string | null
+}
+
+/** Chưa có lịch ngày nghỉ (part-time, hoặc máy chủ chưa trả): Chủ nhật nghỉ. */
+export const SUNDAYS_OFF: DayOffCalendar = { isDayOff: isSunday, noteOf: () => null }
+
+/**
+ * Lịch ngày nghỉ từ `fullTime.daysOff` của /timesheets/me (quản lý cấu hình ở màn Ngày nghỉ & công chuẩn):
+ * Chủ nhật đi làm thì không còn là ngày nghỉ, ngày lễ thì là ngày nghỉ. Ngày ngoài tháng vẫn theo Chủ nhật.
+ */
+export function dayOffCalendar(month: string, daysOff: readonly { date: string; note: string | null }[] | null | undefined): DayOffCalendar {
+  if (!daysOff) return SUNDAYS_OFF
+  const notes = new Map(daysOff.map((d) => [d.date, d.note]))
+  return {
+    isDayOff: (ymd) => (ymd.startsWith(month) ? notes.has(ymd) : isSunday(ymd)),
+    noteOf: (ymd) => notes.get(ymd) ?? null,
+  }
+}
+
 /** Các ngày hiện trên bảng: cả tháng nếu tháng đã qua, tới hôm nay nếu là tháng đang chạy. */
 export function ledgerDates(month: string, today: string): string[] {
   return daysOfMonth(month).filter((ymd) => ymd <= today)
@@ -167,9 +194,9 @@ export function machineWorkdays(record: DayRecord): number {
   return Math.min(1.5, half(record.morning) + half(record.afternoon) + half(record.evening))
 }
 
-function kindOf(shifts: LedgerShift[], ymd: string, isToday: boolean, noLunch: boolean): LedgerDayKind {
+function kindOf(shifts: LedgerShift[], dayOff: boolean, isToday: boolean, noLunch: boolean): LedgerDayKind {
   const active = shifts.filter((s) => s.mode !== 'none')
-  if (active.length === 0) return isSunday(ymd) ? 'sunday' : 'absent'
+  if (active.length === 0) return dayOff ? 'off' : 'absent'
   if (active.some((s) => s.missing)) return 'missing'
   if (isToday && active.some((s) => s.inProgress)) return 'live'
   if (active.every((s) => s.mode === 'online')) return 'online'
@@ -178,13 +205,17 @@ function kindOf(shifts: LedgerShift[], ymd: string, isToday: boolean, noLunch: b
   return active.length >= scheduled ? 'worked' : 'half'
 }
 
-/** Bảng theo ngày của nhân sự toàn thời gian, dựng từ chấm công và tăng ca theo ngày. */
+/**
+ * Bảng theo ngày của nhân sự toàn thời gian, dựng từ chấm công và tăng ca theo ngày.
+ * `calendar`: ngày nghỉ theo lịch ngày nghỉ của tháng; ngày nghỉ không chấm công thì không tính là thiếu công.
+ */
 export function fullTimeLedger(
   dates: string[],
   records: Map<string, DayRecord>,
   overtimeDays: OvertimeDay[],
   schedule: WorkSchedule,
   today: string,
+  calendar: DayOffCalendar = SUNDAYS_OFF,
 ): LedgerDay[] {
   const overtime = new Map(overtimeDays.map((o) => [o.date, o.workdays]))
   const nowMinutes = minuteOfDay(new Date().toISOString())
@@ -196,10 +227,11 @@ export function fullTimeLedger(
   return dates.map((date) => {
     const record = records.get(date)
     const isToday = date === today
+    const dayOff = calendar.isDayOff(date)
     // Ca tối hiện khi bộ phận có ca tối, hoặc ngày đó có chấm ca tối (đổi bộ phận giữa tháng).
     const eveningWindow = windows.evening ?? (record?.evening ? { start: 0, end: 0 } : null)
     const noLunch = !!record && isWholeDayWithoutLunch(record)
-    const live = isToday && !isSunday(date)
+    const live = isToday && !dayOff
     const shifts: LedgerShift[] = record
       ? [
           fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, schedule, noLunch),
@@ -220,11 +252,13 @@ export function fullTimeLedger(
     return {
       date,
       isToday,
-      kind: kindOf(shifts, date, isToday, noLunch),
+      kind: kindOf(shifts, dayOff, isToday, noLunch),
       shifts,
+      dayOff,
+      dayOffNote: dayOff ? calendar.noteOf(date) : null,
       noLunch,
       workedMinutes: record?.workedMinutes ?? null,
-      workdays: record ? machineWorkdays(record) : !isToday && !isSunday(date) ? 0 : null,
+      workdays: record ? machineWorkdays(record) : !isToday && !dayOff ? 0 : null,
       offlineMinutes: 0,
       onlineMinutes: 0,
       overtime: overtime.get(date) ?? 0,
@@ -232,7 +266,7 @@ export function fullTimeLedger(
       lateCount: shifts.filter((s) => s.lateMinutes > 0).length,
       earlyCount: shifts.filter((s) => s.earlyMinutes > 0).length,
       missingCount: shifts.filter((s) => s.missing).length,
-      unpunched: !record && !isToday && !isSunday(date),
+      unpunched: !record && !isToday && !dayOff,
     }
   })
 }
@@ -300,13 +334,16 @@ export function partTimeLedger(
     const record = records.get(date)
     const offline = day?.offlineMinutes ?? 0
     const online = day?.onlineMinutes ?? 0
-    const kind = kindOf(shifts, date, isToday, false)
+    const dayOff = isSunday(date)
+    const kind = kindOf(shifts, dayOff, isToday, false)
     return {
       date,
       isToday,
       // Part-time tự chọn ca nên không có "nửa ngày": làm ca nào cũng là có làm.
       kind: kind === 'half' ? 'worked' : kind,
       shifts,
+      dayOff,
+      dayOffNote: null,
       noLunch: false,
       workedMinutes: day ? offline + online : null,
       workdays: null,

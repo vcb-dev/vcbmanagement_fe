@@ -16,7 +16,7 @@ import { useDepartments } from '@/features/departments/use-departments'
 import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets.types'
 import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import { downloadOvertimeCsv } from '@/features/overtime/overtime-export'
-import { overtimeOn, type OvertimeRow } from '@/features/overtime/overtime.types'
+import { hasOvertime, overtimeOn, type OvertimeRow } from '@/features/overtime/overtime.types'
 import { OvertimeDayList } from '@/features/overtime/OvertimeDayList'
 import { OvertimeTable } from '@/features/overtime/OvertimeTable'
 import { useOvertimeReport, useSetOvertimeDay } from '@/features/overtime/use-overtime'
@@ -53,7 +53,7 @@ export function OvertimePage() {
   const { data: departments = [] } = useDepartments()
   const setDay = useSetOvertimeDay(month)
   const rows = useMemo(() => report?.rows ?? [], [report])
-  const withOvertime = rows.filter((r) => r.days.length > 0).length
+  const withOvertime = rows.filter(hasOvertime).length
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim())
@@ -61,7 +61,7 @@ export function OvertimePage() {
       const matchesText = !q || normalizeSearch(`${displayName(row.user)} ${row.user.email}`).includes(q)
       const matchesDepartment =
         department === ALL || (department === UNASSIGNED ? !row.department : row.department?.id === department)
-      return matchesText && matchesDepartment && (tab === ALL || row.days.length > 0)
+      return matchesText && matchesDepartment && (tab === ALL || hasOvertime(row))
     })
   }, [rows, query, department, tab])
 
@@ -105,7 +105,8 @@ export function OvertimePage() {
           {report && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <RefreshCw className={isFetching ? 'size-3 animate-spin' : 'size-3'} />
-              Nhân sự full-time, tính bằng giờ. Tăng ca không cộng vào tổng công. Tải lúc {loadedAt(dataUpdatedAt)}
+              Nhân sự full-time, tính bằng giờ; tăng ca Chủ nhật của Kinh doanh tính bằng công, tự tính. Tăng ca không cộng
+              vào tổng công. Tải lúc {loadedAt(dataUpdatedAt)}
             </p>
           )}
         </div>

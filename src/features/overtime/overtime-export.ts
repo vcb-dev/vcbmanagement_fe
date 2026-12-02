@@ -7,13 +7,14 @@ import { overtimeOn, type OvertimeRow } from './overtime.types'
 /** Số giờ tăng ca từng ngày; ngày không tăng ca để trống. Số giữ dấu chấm thập phân để Excel nào cũng đọc được là số. */
 export function buildOvertimeCsv(month: string, rows: OvertimeRow[]): string {
   const days = daysOfMonth(month)
-  const header = ['Họ tên', 'Email', 'Bộ phận', ...days.map(formatDayMonth), 'Tổng tháng (giờ)']
+  const header = ['Họ tên', 'Email', 'Bộ phận', ...days.map(formatDayMonth), 'Tổng tháng (giờ)', 'Tăng ca Chủ nhật (công)']
   const lines = rows.map((r) => [
     displayName(r.user),
     r.user.email,
     r.department?.name ?? 'Chưa gán bộ phận',
     ...days.map((ymd) => overtimeOn(r, ymd) || ''),
     r.overtimeWorkdays,
+    r.sundayOvertimeWorkdays,
   ])
   return toCsv([header, ...lines])
 }

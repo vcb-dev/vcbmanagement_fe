@@ -16,6 +16,7 @@ export function buildMonthlyCsv(rows: FullTimeTimesheetRow[]): string {
     'Xin phép',
     'Phép',
     'Tăng ca (giờ)',
+    'Tăng ca Chủ nhật (công)',
     'Tổng công',
     'Xác nhận',
   ]
@@ -31,6 +32,7 @@ export function buildMonthlyCsv(rows: FullTimeTimesheetRow[]): string {
     r.excusedWorkdays,
     r.leaveWorkdays,
     r.overtimeWorkdays,
+    r.sundayOvertimeWorkdays,
     r.totalWorkdays,
     STATUS_LABEL[r.confirmationStatus],
   ])

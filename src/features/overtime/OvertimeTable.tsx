@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { UserAvatar } from '@/components/layout/nav-user'
 import { NumberCell } from '@/components/number-cell'
-import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets.types'
+import { SUNDAY_OVERTIME_HINT, formatOvertime, formatWorkdays } from '@/features/monthly-timesheets/monthly-timesheets.types'
 import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import { formatDayMonth, weekdayShort } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, PERSON_RIGHT } from '@/lib/table-lines'
@@ -69,9 +69,13 @@ export function OvertimeTable({
                 <span className={SUB}>{weekdayShort(ymd)}</span>
               </th>
             ))}
-            <th scope="col" className={cn(HEAD, 'min-w-16 border-r-0 px-2 whitespace-nowrap')}>
+            <th scope="col" className={cn(HEAD, 'min-w-16 px-2 whitespace-nowrap')}>
               Tổng tháng
               <span className={SUB}>giờ</span>
+            </th>
+            <th scope="col" title={SUNDAY_OVERTIME_HINT} className={cn(HEAD, 'min-w-16 border-r-0 px-2 whitespace-nowrap')}>
+              Tăng ca CN
+              <span className={SUB}>công</span>
             </th>
           </tr>
         </thead>
@@ -128,11 +132,20 @@ export function OvertimeTable({
               <td
                 className={cn(
                   CELL,
-                  'border-r-0 bg-primary/5 px-2 font-semibold tabular-nums',
+                  'bg-primary/5 px-2 font-semibold tabular-nums',
                   row.overtimeWorkdays ? 'text-primary' : 'font-normal text-muted-foreground/60',
                 )}
               >
                 {formatOvertime(row.overtimeWorkdays)}
+              </td>
+              <td
+                className={cn(
+                  CELL,
+                  'border-r-0 bg-primary/5 px-2 font-semibold tabular-nums',
+                  row.sundayOvertimeWorkdays ? 'text-primary' : 'font-normal text-muted-foreground/60',
+                )}
+              >
+                {formatWorkdays(row.sundayOvertimeWorkdays)}
               </td>
             </tr>
           ))}

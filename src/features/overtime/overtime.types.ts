@@ -8,6 +8,8 @@ export interface OvertimeRow {
   department: { id: string; name: string } | null
   /** Tổng giờ tăng ca của tháng, không cộng vào tổng công. */
   overtimeWorkdays: number
+  /** Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính ở bản chốt; không cộng vào tổng công. */
+  sundayOvertimeWorkdays: number
   /** Chỉ các ngày có tăng ca, tăng dần theo ngày; `workdays` là số giờ (tên field giữ từ trước). */
   days: { date: string; workdays: number }[]
 }
@@ -34,6 +36,9 @@ export function parseOvertime(raw: string): number | null {
   if (text === '') return 0
   return /^\d{1,2}(\.\d{1,3})?$/.test(text) ? Number(text) : null
 }
+
+/** Có tăng ca trong tháng: giờ tăng ca theo ngày hoặc tăng ca Chủ nhật (công). */
+export const hasOvertime = (row: OvertimeRow) => row.days.length > 0 || row.sundayOvertimeWorkdays > 0
 
 export function overtimeOn(row: OvertimeRow, date: string): number {
   return row.days.find((d) => d.date === date)?.workdays ?? 0

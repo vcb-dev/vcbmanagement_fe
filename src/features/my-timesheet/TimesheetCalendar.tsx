@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { rangeLabel, weeksOfMonth } from '@/features/attendance-board/attendance-board.types'
 import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets.types'
@@ -10,6 +10,7 @@ import { daysOfMonth, leadingBlanks } from './day-status'
 import {
   TONE_TEXT,
   UNPUNCHED_HINT,
+  dayOffLabel,
   dayStatus,
   disputable,
   disputeDraft,
@@ -24,6 +25,12 @@ import {
 } from './ledger-view'
 
 type View = 'week' | 'month'
+
+/**
+ * Ngày nào là ngày nghỉ theo lịch ngày nghỉ của tháng (nền xám, không tính thiếu công). Mặc định Chủ nhật.
+ * Dùng context để các khối bảng tuần, danh sách điện thoại, lưới tháng cùng đọc, kể cả ngày chưa tới.
+ */
+const DayOffContext = createContext<(ymd: string) => boolean>(isSunday)
 
 /** Yêu cầu từ ngoài lịch (bấm một chỉ số ở thẻ tổng công): cuộn tới lịch. `at` đổi mỗi lần bấm. */
 export interface CalendarFocus {
@@ -48,7 +55,7 @@ function fullWeek(ymd: string): string[] {
   })
 }
 
-/** Chấm màu của một ngày trên lịch tháng thu gọn (điện thoại); Chủ nhật không có chấm. */
+/** Chấm màu của một ngày trên lịch tháng thu gọn (điện thoại); ngày nghỉ không có chấm. */
 const TONE_DOT: Record<Tone, string> = {
   error: 'bg-rose-500',
   warn: 'bg-amber-500',
@@ -66,7 +73,7 @@ const TONE_CELL: Partial<Record<Tone, string>> = {
 }
 
 function dotTone(day: LedgerDay, variant: LedgerVariant): Tone | null {
-  if (day.kind === 'sunday') return null
+  if (day.kind === 'off') return null
   const { tone } = dayStatus(day, variant)
   // Part-time và nửa ngày có trạng thái màu trung tính dù có làm; chấm xanh để phân biệt với ngày không làm.
   return tone === 'muted' && (day.workedMinutes ?? 0) > 0 ? 'ok' : tone
@@ -152,13 +159,14 @@ function ViewToggle({ value, onChange }: { value: View | null; onChange: (next: 
 }
 
 function DateLabel({ date, today }: { date: string; today: boolean }) {
+  const isDayOff = useContext(DayOffContext)
   return (
     <span className="inline-flex items-center gap-2">
       <span className={cn('w-10 text-[13px] font-semibold tabular-nums', today && 'text-primary')}>{formatDayMonth(date)}</span>
       <span
         className={cn(
           'rounded px-1.5 text-[10px] leading-4 font-semibold',
-          today ? 'bg-primary text-primary-foreground' : isSunday(date) ? 'bg-foreground/10 text-foreground' : 'bg-muted text-muted-foreground',
+          today ? 'bg-primary text-primary-foreground' : isDayOff(date) ? 'bg-foreground/10 text-foreground' : 'bg-muted text-muted-foreground',
         )}
       >
         {weekdayShort(date)}
@@ -221,7 +229,7 @@ function ShiftCells({ day, s, thresholds }: { day: LedgerDay; s: LedgerShift; th
 
 /** Hai ô cuối dòng: công và tăng ca (giờ) với full-time, giờ offline và online với part-time. */
 function MetricCells({ variant, row }: { variant: LedgerVariant; row: WeekRow }) {
-  const { date, day } = row
+  const { day } = row
   const cell = cn(STRONG_LEFT, 'text-center text-sm font-semibold tabular-nums')
   const dash = <span className="font-normal text-muted-foreground/50">–</span>
   if (!day) {
@@ -233,7 +241,7 @@ function MetricCells({ variant, row }: { variant: LedgerVariant; row: WeekRow })
     )
   }
   if (variant === 'full_time') {
-    const workdays = day.workdays ?? (isSunday(date) || day.isToday ? null : 0)
+    const workdays = day.workdays ?? (day.dayOff || day.isToday ? null : 0)
     return (
       <>
         {/* Ngày chưa có công có thể là phép, lễ do quản lý nhập, nên số 0 không tô đỏ. */}
@@ -269,6 +277,7 @@ function WeekTable({
   fill?: boolean
   className?: string
 }) {
+  const isDayOff = useContext(DayOffContext)
   const metrics = variant === 'full_time' ? ['Công', 'Tăng ca'] : ['Offline', 'Online']
   const head = 'border-b border-b-foreground/20'
   return (
@@ -336,14 +345,14 @@ function WeekTable({
             }
             const hasTimes = !!day && day.shifts.some((s) => s.mode !== 'none' || s.inClosed || s.outClosed)
             const status = day ? dayStatus(day, variant) : null
-            const label = !day ? 'Chưa tới' : day.kind === 'sunday' ? 'Chủ nhật · nghỉ' : status!.text
+            const label = !day ? 'Chưa tới' : day.kind === 'off' ? dayOffLabel(day) : status!.text
             return (
               <tr
                 key={date}
                 data-day={date}
                 className={cn(
                   'h-13 border-b border-b-foreground/20 transition-colors last:border-b-0',
-                  isSunday(date) && 'bg-muted/40',
+                  isDayOff(date) && 'bg-muted/40',
                   !day && 'opacity-55',
                   focusDate === date && 'bg-primary/6',
                 )}
@@ -411,6 +420,7 @@ function WeekList({
   onDispute?: OnDispute
   className?: string
 }) {
+  const isDayOff = useContext(DayOffContext)
   return (
     <ul className={cn('divide-y divide-foreground/15', className)}>
       {rows.map(({ date, day }) => {
@@ -429,7 +439,7 @@ function WeekList({
           <li
             key={date}
             data-day={date}
-            className={cn('px-4 py-3', isSunday(date) && 'bg-muted/40', !day && 'opacity-55', focusDate === date && 'bg-primary/6')}
+            className={cn('px-4 py-3', isDayOff(date) && 'bg-muted/40', !day && 'opacity-55', focusDate === date && 'bg-primary/6')}
           >
             <div className="flex items-center gap-2">
               <DateLabel date={date} today={!!day?.isToday} />
@@ -463,6 +473,7 @@ function MonthGrid({
   byDate: Map<string, LedgerDay>
   onOpen: (date: string) => void
 }) {
+  const isDayOff = useContext(DayOffContext)
   const weekCount = Math.ceil((leadingBlanks(month) + daysOfMonth(month).length) / 7)
   return (
     <div className="hidden h-full overflow-x-auto p-3 sm:block">
@@ -490,7 +501,7 @@ function MonthGrid({
               aria-label={`${weekdayShort(date)} ${formatDayMonth(date)}${status ? `: ${status.text}` : ''}`}
               className={cn(
                 'flex min-w-0 flex-col gap-1 rounded-lg border border-foreground/20 bg-card p-2 text-left transition-colors hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
-                isSunday(date) && 'bg-muted/40',
+                isDayOff(date) && 'bg-muted/40',
               )}
             >
               <span className={cn('text-[13px] font-semibold tabular-nums', date === today && 'text-primary')}>{Number(date.slice(8))}</span>
@@ -529,6 +540,7 @@ function CompactMonth({
   onDispute?: OnDispute
   onOpenWeek: (date: string) => void
 }) {
+  const isDayOff = useContext(DayOffContext)
   const tones = new Set<Tone>()
   for (const day of byDate.values()) {
     const tone = dotTone(day, variant)
@@ -564,7 +576,7 @@ function CompactMonth({
                 className={cn(
                   'flex h-12 flex-col items-center justify-center gap-1 rounded-lg text-sm font-semibold tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-40',
                   tone && TONE_CELL[tone],
-                  isSunday(date) && 'text-muted-foreground',
+                  isDayOff(date) && 'text-muted-foreground',
                   date === today && 'text-primary',
                   selected && 'ring-2 ring-primary ring-inset',
                 )}
@@ -610,7 +622,7 @@ function CompactMonth({
  * Bấm một chỉ số ở thẻ tổng công thì lịch chỉ hiện các ngày đó (`filter`), bỏ lọc bằng nút ✕ hoặc chọn lại Tuần, Tháng.
  * Đổi tháng thì trang dựng lại component này (`key` theo tháng) để về tuần mặc định.
  */
-export function TimesheetCalendar({
+function CalendarBody({
   variant,
   month,
   today,
@@ -824,5 +836,20 @@ export function TimesheetCalendar({
 
       <p className="shrink-0 border-t border-t-foreground/20 bg-muted/30 px-4 py-2.5 text-[13px] tabular-nums">{periodSummary(shown, variant, label)}</p>
     </section>
+  )
+}
+
+/** Lịch chấm công kèm lịch ngày nghỉ của tháng (`isDayOff`, mặc định Chủ nhật) cho mọi khối bên trong. */
+export function TimesheetCalendar({
+  isDayOff = isSunday,
+  ...props
+}: Parameters<typeof CalendarBody>[0] & {
+  /** Ngày nghỉ theo lịch ngày nghỉ của tháng (kể cả ngày chưa tới): nền xám, không tính thiếu công. */
+  isDayOff?: (ymd: string) => boolean
+}) {
+  return (
+    <DayOffContext.Provider value={isDayOff}>
+      <CalendarBody {...props} />
+    </DayOffContext.Provider>
   )
 }

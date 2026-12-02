@@ -18,7 +18,7 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
 
 /**
  * Chốt công trên điện thoại: mỗi nhân sự một dòng gồm tổng công, trạng thái xác nhận và các số khác 0
- * (thiếu in/out, đi muộn, công quản lý nhập, tăng ca). Bấm dòng mở chi tiết để xem đủ và sửa,
+ * (thiếu in/out, đi muộn, công quản lý nhập, tăng ca, tăng ca Chủ nhật). Bấm dòng mở chi tiết để xem đủ và sửa,
  * thay cho bảng nhiều cột phải vuốt ngang và ô nhập nhỏ.
  */
 export function MonthlyTimesheetList({
@@ -85,6 +85,9 @@ export function MonthlyTimesheetList({
                     </Fact>
                   )}
                   {row.overtimeWorkdays > 0 && <Fact label="Tăng ca">{formatOvertime(row.overtimeWorkdays)} giờ</Fact>}
+                  {row.sundayOvertimeWorkdays > 0 && (
+                    <Fact label="Tăng ca CN">{formatWorkdays(row.sundayOvertimeWorkdays)} công</Fact>
+                  )}
                 </span>
               </button>
             </li>
