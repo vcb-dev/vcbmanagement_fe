@@ -4,6 +4,7 @@ import { API_BASE_URL, apiClient, getApiErrorMessage } from '@/lib/api-client'
 import type {
   ApproverOption,
   CreateLeaveRequestInput,
+  LeaveNotifications,
   LeaveRequestDetail,
   LeaveRequestListParams,
   LeaveRequestPage,
@@ -53,6 +54,38 @@ export function useLeaveRequestDetail(id: string | null) {
       return res.data.data
     },
     enabled: Boolean(id),
+  })
+}
+
+/**
+ * Chuông thông báo: đơn chờ mình duyệt và kết quả đơn của mình chưa xem. Nằm dưới khoá chung của đơn xin phép nên
+ * gửi / duyệt / rút đơn xong là tự làm mới.
+ */
+export const LEAVE_NOTIFICATIONS_KEY = [...KEY, 'notifications'] as const
+
+export function useLeaveNotifications() {
+  return useQuery({
+    queryKey: LEAVE_NOTIFICATIONS_KEY,
+    queryFn: async () => (await apiClient.get<{ data: LeaveNotifications }>('/leave-requests/notifications')).data.data,
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  })
+}
+
+/** Bấm Đã xem kết quả đơn ở chuông (không truyền `ids` thì mọi kết quả chưa xem). */
+export function useMarkLeaveResultsSeen() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: ['leave-results-seen'],
+    mutationFn: async (ids?: string[]) => (await apiClient.post('/leave-requests/notifications/seen', { ids })).data,
+    onSuccess: (_data, ids) => {
+      const seen = ids ? new Set(ids) : null
+      queryClient.setQueryData<LeaveNotifications>(LEAVE_NOTIFICATIONS_KEY, (old) =>
+        old ? { ...old, decided: seen ? old.decided.filter((d) => !seen.has(d.id)) : [] } : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: LEAVE_NOTIFICATIONS_KEY })
+    },
   })
 }
 

@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { PageContainer } from '@/components/page-container'
 import { PageHeader } from '@/components/page-header'
 import { Input } from '@/components/ui/input'
@@ -37,6 +37,12 @@ function oneOf<T extends string>(value: string | null, options: readonly T[]): T
  * Trang khác mở sẵn bộ lọc qua URL (chỉ đọc lúc mở): `?status=&type=&q=&id=` (`id` là đơn được chọn sẵn).
  */
 export function LeaveRequestsPage() {
+  // Bộ lọc trên URL chỉ đọc lúc mở: mở một đơn khác từ chuông thông báo khi đang ở trang này thì dựng lại trang.
+  const { search } = useLocation()
+  return <LeaveRequestsView key={search} />
+}
+
+function LeaveRequestsView() {
   const [params] = useSearchParams()
   const { data: me } = useMe()
   // Trưởng nhóm chỉ thấy đơn gửi cho mình nên không cần lọc; quản lý / HR thấy mọi đơn, lọc ra đơn gửi mình.

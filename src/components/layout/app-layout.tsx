@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { useMe } from '@/features/auth/use-auth'
 import { AutoPush } from '@/features/notifications/AutoPush'
+import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { AppSidebar } from './app-sidebar'
 import { InstallAppButton } from './install-app-button'
 import { InstallHint } from './install-hint'
@@ -86,6 +87,7 @@ export function AppLayout() {
               <span className="capitalize">{today}</span>
             </div>
             <InstallAppButton />
+            <NotificationBell className="size-11 md:size-8" />
             <ThemeToggle className="size-11 md:size-8" />
           </div>
         </header>

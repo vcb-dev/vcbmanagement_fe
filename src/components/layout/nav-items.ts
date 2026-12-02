@@ -27,7 +27,8 @@ export interface NavItem {
   icon: LucideIcon
   description?: string
   roles?: UserRole[]
-  badge?: 'feedbackOpen' | 'leavePending'
+  /** Đơn chờ duyệt không còn huy hiệu ở menu: đã chuyển vào chuông thông báo. */
+  badge?: 'feedbackOpen'
 }
 
 export interface NavGroup {
@@ -128,7 +129,6 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: FileCheck,
         description: 'Duyệt đơn nghỉ phép, đi muộn, về sớm, làm việc ngoài văn phòng',
         roles: LEAVE_REVIEWER_ROLES,
-        badge: 'leavePending',
       },
       {
         title: 'Phép năm',

@@ -142,3 +142,30 @@ export interface CreateLeaveRequestInput {
   acknowledged: boolean
   attachments: File[]
 }
+
+/** Chuông thông báo: đơn chờ mình duyệt, và kết quả đơn của mình chưa xem. */
+export interface LeaveNotifications {
+  toReview: {
+    /** Tổng số đơn chờ mình duyệt (danh sách chỉ lấy tối đa 30 đơn cũ nhất). */
+    total: number
+    items: {
+      id: string
+      type: LeaveRequestType
+      /** "nghỉ phép 2 ngày từ 02/12", "đi muộn ca sáng 02/12 (1 giờ)"… */
+      summary: string
+      requester: string
+      createdAt: string
+      /** Trang duyệt mở sẵn đúng đơn này. */
+      link: string
+    }[]
+  }
+  decided: {
+    id: string
+    type: LeaveRequestType
+    summary: string
+    status: 'approved' | 'rejected'
+    reviewer: string | null
+    reviewNote: string | null
+    reviewedAt: string
+  }[]
+}

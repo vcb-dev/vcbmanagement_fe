@@ -2,9 +2,13 @@ export type AlertShift = 'morning' | 'afternoon' | 'evening'
 
 export const ALERT_SHIFT_LABEL: Record<AlertShift, string> = { morning: 'Ca sáng', afternoon: 'Ca chiều', evening: 'Ca tối' }
 
+/** Lượt bị thiếu: chưa check-in ca, hoặc đã vào mà quên check-out. */
+export type MissedKind = 'check_in' | 'check_out'
+
 export interface AbsenceAlert {
   id: string
   shift: AlertShift
+  kind: MissedKind
   /** Giờ phải có mặt (giờ vào ca, hoặc hết khoảng xin đi muộn), ISO. */
   dueAt: string
   /** Lúc gửi cảnh báo lần đầu, ISO. */
@@ -39,4 +43,37 @@ export interface AbsenceAlertSummary {
   managedCount: number
   /** Được nhắc khi chính mình quên chấm công (full-time, không phải admin / quản lý). */
   getsReminders: boolean
+}
+
+/** Nhắc chính mình đang chờ bấm Đã nhận (vẫn còn thiếu lượt đó). */
+export interface PendingReminder {
+  id: string
+  shift: AlertShift
+  kind: MissedKind
+  /** "HH:mm": giờ vào ca (check-in) hoặc giờ ra ca (check-out). */
+  due: string
+  /** Còn chấm bù được không: chưa hết ca (check-in) / chưa khoá lượt ra (check-out). */
+  open: boolean
+  /** Số lần đã nhắc. */
+  sentCount: number
+  firstSentAt: string
+}
+
+/** Cảnh báo về nhân sự gửi cho mình đang chờ bấm Đã nhận (nhân sự vẫn còn thiếu lượt đó). */
+export interface PendingAlert {
+  id: string
+  shift: AlertShift
+  kind: MissedKind
+  due: string
+  open: boolean
+  notifiedCount: number
+  firstNotifiedAt: string
+  person: { id: string; name: string; department: string | null }
+}
+
+export interface PendingNotices {
+  /** "YYYY-MM-DD" */
+  date: string
+  reminders: PendingReminder[]
+  alerts: PendingAlert[]
 }
