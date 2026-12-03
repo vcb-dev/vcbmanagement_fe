@@ -16,6 +16,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { LeaveStatusBadge } from '@/features/leave-requests/LeaveRequestBadges'
+import { excuseDurationLabel } from '@/features/leave-requests/leave-request-format'
 import type { LeaveRequestStatus, LeaveRequestType } from '@/features/leave-requests/leave-requests.types'
 import { formatDayMonth, normalizeSearch } from '@/lib/format'
 import { NO_SCROLLBAR } from '@/lib/scroll'
@@ -112,7 +113,7 @@ function rowsOf(list: ListKey, lists: Overview['lists'], isToday: boolean): Row[
         detail: (
           <>
             {SHIFT_NAME[i.request.shift]}
-            {i.request.hours !== null && `, xin ${viNumber(i.request.hours)} giờ`},{' '}
+            {i.request.hours !== null && `, xin ${excuseDurationLabel(i.request.hours)}`},{' '}
             {actualText(i.actualMinutes, list === 'lateRequests' ? 'late' : 'early')}
           </>
         ),
