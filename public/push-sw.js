@@ -3,8 +3,10 @@
  * Cố ý KHÔNG có fetch handler và không cache gì, để không lặp lại lỗi Safari kẹt bản cũ (xem index.html).
  * Nội dung thông báo do backend gửi: { title, body, url, tag, renotify, requireInteraction, ack }
  * (PushPayload ở src/notifications/push.service.ts).
- * Có `ack` thì thông báo có nút "Đã nhận" (Chrome / Edge / Android; iPhone không hỗ trợ nút trên thông báo web, chạm vào
- * thông báo sẽ mở app và bật sẵn khung chuông thông báo, ở đó có nút Đã nhận).
+ * Có `ack` thì thông báo có nút "Đã nhận" (Chrome / Edge / Android; iPhone không hỗ trợ nút trên thông báo web).
+ * Chạm vào chính thông báo cũng tính là Đã nhận: mở app với khung chuông thông báo bật sẵn và `?ack=punch|absence`; app hiện
+ * các việc đang chờ rồi tự gửi Đã nhận (NotificationBell), để người dùng vẫn xem được nội dung vừa chạm vào.
+ * Đang trong app thì vẫn bấm Đã nhận ở chuông như trước.
  */
 
 /** Xác nhận bằng mã ký trong thông báo, không cần phiên đăng nhập (cùng origin: Vite proxy ở dev, rewrite ở production). */
@@ -18,7 +20,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
-/** Báo các tab đang mở làm mới chuông thông báo (có thông báo mới, hoặc vừa bấm Đã nhận trên thông báo). */
+/** Báo các tab đang mở làm mới chuông thông báo (có thông báo mới, hoặc vừa xác nhận Đã nhận trên thông báo). */
 async function notifyClients() {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
   for (const client of windows) client.postMessage({ type: 'vcb-notice' })
@@ -63,6 +65,12 @@ async function acknowledge(token) {
   }
 }
 
+/** Loại việc của thông báo theo tag máy chủ đặt (`punch-<ngày>`: nhắc của chính mình, `absence-<ngày>`: cảnh báo nhân sự). */
+function ackScope(tag) {
+  const scope = String(tag || '').split('-')[0]
+  return scope === 'punch' || scope === 'absence' ? scope : 'all'
+}
+
 async function openApp(url) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
   for (const client of windows) {
@@ -84,8 +92,16 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const data = event.notification.data || {}
   const url = new URL(data.url || '/', self.location.origin).href
-  if (event.action === 'ack' && data.ack) {
+  if (data.ack && event.action === 'ack') {
+    // Nút Đã nhận: chỉ xác nhận, không mở app (trừ khi lỗi).
     event.waitUntil(acknowledge(data.ack).then((ok) => (ok ? notifyClients() : openApp(url))))
+    return
+  }
+  if (data.ack) {
+    // Chạm vào thông báo: mở app với khung chuông thông báo, app tự gửi Đã nhận sau khi đã hiện nội dung.
+    const target = new URL(url)
+    target.searchParams.set('ack', ackScope(event.notification.tag))
+    event.waitUntil(openApp(target.href))
     return
   }
   event.waitUntil(openApp(url))

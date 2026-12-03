@@ -28,6 +28,14 @@ const SHIFT: Record<AlertShift, string> = { morning: 'ca sáng', afternoon: 'ca 
 const ACTION: Record<MissedKind, string> = { check_in: 'check-in', check_out: 'check-out' }
 /** Thông báo đẩy mở app với tham số này (BE: NOTICE_URL, resultNotice) để bật sẵn khung thông báo. */
 const OPEN_PARAM = 'notifications'
+/**
+ * Người dùng chạm vào thông báo đẩy (public/push-sw.js): `punch` nhắc của chính mình, `absence` cảnh báo nhân sự, `all` cả hai.
+ * Chạm vào thông báo tính là Đã nhận: chuông hiện các việc đó trước rồi tự gửi Đã nhận.
+ */
+const ACK_PARAM = 'ack'
+type AckScope = 'punch' | 'absence' | 'all'
+const readAckScope = (value: string | null): AckScope | null =>
+  value === 'punch' || value === 'absence' || value === 'all' ? value : null
 /** Thao tác của chính chuông: không cần tự làm mới thêm lần nữa sau đó. */
 const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], 'leave-results-seen'])
 
@@ -37,6 +45,8 @@ function missedText(i: { kind: MissedKind; shift: AlertShift; open: boolean }) {
 }
 
 const dueLabel = (i: { kind: MissedKind; due: string }) => `${i.kind === 'check_in' ? 'Giờ vào' : 'Giờ ra'} ${i.due}`
+
+const NO_ACKED: { reminders: PendingReminder[]; alerts: PendingAlert[] } = { reminders: [], alerts: [] }
 
 type LeaveReview = LeaveNotifications['toReview']['items'][number]
 type LeaveResult = LeaveNotifications['decided'][number]
@@ -58,14 +68,20 @@ export function NotificationBell({ className }: { className?: string }) {
   const ack = useAcknowledgeNotices()
   const seen = useMarkLeaveResultsSeen()
   const [params, setParams] = useSearchParams()
-  // Mở app từ thông báo đẩy (service worker tải lại trang với ?notifications=1): bật sẵn khung để bấm Đã nhận,
-  // vì iPhone không có nút trên thông báo.
+  // Mở app từ thông báo đẩy (service worker tải lại trang với ?notifications=1): bật sẵn khung chuông thông báo.
   const [open, setOpen] = useState(() => params.has(OPEN_PARAM))
+  // Chạm vào thông báo đẩy: chờ tải xong việc đang chờ thì tự gửi Đã nhận.
+  const autoAck = useRef<AckScope | null>(readAckScope(params.get(ACK_PARAM)))
+  // Việc vừa tự nhận: vẫn hiện trong khung (dấu Đã nhận) tới khi đóng khung, để người dùng đọc được thông báo vừa chạm vào.
+  const [justAcked, setJustAcked] = useState<{ reminders: PendingReminder[]; alerts: PendingAlert[] }>(NO_ACKED)
+  /** Việc đang tự gửi Đã nhận: không bật toast cho chúng (gửi lỗi thì bỏ ra để toast hiện như thường). */
+  const autoAcking = useRef(new Set<string>())
 
   useEffect(() => {
-    if (!params.has(OPEN_PARAM)) return
+    if (!params.has(OPEN_PARAM) && !params.has(ACK_PARAM)) return
     const next = new URLSearchParams(params)
     next.delete(OPEN_PARAM)
+    next.delete(ACK_PARAM)
     setParams(next, { replace: true })
   }, [params, setParams])
 
@@ -90,8 +106,30 @@ export function NotificationBell({ className }: { className?: string }) {
     }
   }, [queryClient])
 
+  const ackMutate = ack.mutate
+  useEffect(() => {
+    const scope = autoAck.current
+    if (!scope || !punch) return
+    autoAck.current = null
+    const ackReminders = scope === 'absence' ? [] : punch.reminders
+    const ackAlerts = scope === 'punch' ? [] : punch.alerts
+    const ids = [...ackReminders.map((r) => r.id), ...ackAlerts.map((a) => a.id)]
+    if (!ids.length) return
+    for (const id of ids) autoAcking.current.add(id)
+    ackMutate(
+      { reminderIds: ackReminders.map((r) => r.id), alertIds: ackAlerts.map((a) => a.id) },
+      {
+        onSuccess: () => setJustAcked({ reminders: ackReminders, alerts: ackAlerts }),
+        onError: (err) => toast.error(getApiErrorMessage(err)),
+        onSettled: () => autoAcking.current.clear(),
+      },
+    )
+  }, [punch, ackMutate])
+
   const reminders = punch?.reminders ?? []
   const alerts = punch?.alerts ?? []
+  const ackedReminders = justAcked.reminders.filter((r) => !reminders.some((p) => p.id === r.id))
+  const ackedAlerts = justAcked.alerts.filter((a) => !alerts.some((p) => p.id === a.id))
   const results = leave?.decided ?? []
   const reviews = leave?.toReview.items ?? []
   const reviewTotal = leave?.toReview.total ?? 0
@@ -106,7 +144,7 @@ export function NotificationBell({ className }: { className?: string }) {
     const live = new Set<string>()
     const once = (id: string, emit: () => void) => {
       live.add(id)
-      if (toasted.current.has(id)) return
+      if (toasted.current.has(id) || autoAcking.current.has(id.slice(id.indexOf(':') + 1))) return
       toasted.current.add(id)
       emit()
     }
@@ -184,10 +222,15 @@ export function NotificationBell({ className }: { className?: string }) {
   const onError = (err: unknown) => toast.error(getApiErrorMessage(err))
   const acknowledge = (input: { reminderIds?: string[]; alertIds?: string[] }) => ack.mutate(input, { onError })
   const markSeen = (ids?: string[]) => seen.mutate(ids, { onError })
-  const close = () => setOpen(false)
+  const close = () => changeOpen(false)
+  function changeOpen(next: boolean) {
+    setOpen(next)
+    if (!next) setJustAcked(NO_ACKED)
+  }
+  const shown = count + ackedReminders.length + ackedAlerts.length
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -229,17 +272,20 @@ export function NotificationBell({ className }: { className?: string }) {
           )}
         </div>
         <div className="max-h-[min(30rem,calc(100dvh-7rem))] overflow-y-auto overscroll-contain">
-          {count === 0 ? (
+          {shown === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-muted-foreground">
               <BellOff className="size-5" />
               Không có thông báo nào.
             </div>
           ) : (
             <>
-              {reminders.length > 0 && (
+              {reminders.length + ackedReminders.length > 0 && (
                 <Section title="Chấm công của bạn" hint="Nhắc lại mỗi 5 phút tới khi bạn chấm công hoặc bấm Đã nhận.">
                   {reminders.map((r) => (
                     <ReminderRow key={r.id} item={r} busy={busyIds.has(r.id)} onAck={() => acknowledge({ reminderIds: [r.id] })} onNavigate={close} />
+                  ))}
+                  {ackedReminders.map((r) => (
+                    <ReminderRow key={r.id} item={r} acked onNavigate={close} />
                   ))}
                 </Section>
               )}
@@ -264,10 +310,13 @@ export function NotificationBell({ className }: { className?: string }) {
                   )}
                 </Section>
               )}
-              {alerts.length > 0 && (
+              {alerts.length + ackedAlerts.length > 0 && (
                 <Section title="Nhân sự thiếu chấm công" hint="Nhắc lại mỗi 10 phút tới khi bạn bấm Đã nhận hoặc nhân sự chấm công.">
                   {alerts.map((a) => (
                     <AlertRow key={a.id} item={a} busy={busyIds.has(a.id)} onAck={() => acknowledge({ alertIds: [a.id] })} />
+                  ))}
+                  {ackedAlerts.map((a) => (
+                    <AlertRow key={a.id} item={a} acked />
                   ))}
                 </Section>
               )}
@@ -293,13 +342,16 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 
 function ReminderRow({
   item,
-  busy,
+  busy = false,
+  acked = false,
   onAck,
   onNavigate,
 }: {
   item: PendingReminder
-  busy: boolean
-  onAck: () => void
+  busy?: boolean
+  /** Vừa tự nhận khi chạm vào thông báo đẩy: hiện dấu Đã nhận thay cho nút. */
+  acked?: boolean
+  onAck?: () => void
   onNavigate: () => void
 }) {
   const { pathname } = useLocation()
@@ -322,7 +374,7 @@ function ReminderRow({
           </Link>
         ) : null
       }
-      action={<AckButton busy={busy} onClick={onAck} />}
+      action={acked ? <AckedMark /> : <AckButton busy={busy} onClick={onAck} />}
     />
   )
 }
@@ -367,7 +419,7 @@ function ReviewRow({ item, onNavigate }: { item: LeaveReview; onNavigate: () => 
   )
 }
 
-function AlertRow({ item, busy, onAck }: { item: PendingAlert; busy: boolean; onAck: () => void }) {
+function AlertRow({ item, busy = false, acked = false, onAck }: { item: PendingAlert; busy?: boolean; acked?: boolean; onAck?: () => void }) {
   return (
     <Row
       icon={<UserRound className="size-4" />}
@@ -377,7 +429,7 @@ function AlertRow({ item, busy, onAck }: { item: PendingAlert; busy: boolean; on
         </>
       }
       meta={`${item.person.department ? `${item.person.department} · ` : ''}${dueLabel(item)} · đã báo ${item.notifiedCount} lần`}
-      action={<AckButton busy={busy} onClick={onAck} />}
+      action={acked ? <AckedMark /> : <AckButton busy={busy} onClick={onAck} />}
     />
   )
 }
@@ -417,7 +469,17 @@ function Row({
   )
 }
 
-function AckButton({ label = 'Đã nhận', busy, onClick }: { label?: string; busy: boolean; onClick: () => void }) {
+/** Thay cho nút Đã nhận ở việc vừa tự nhận khi chạm vào thông báo đẩy. */
+function AckedMark() {
+  return (
+    <span className="flex h-8 shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+      <Check className="size-3.5" />
+      Đã nhận
+    </span>
+  )
+}
+
+function AckButton({ label = 'Đã nhận', busy, onClick }: { label?: string; busy: boolean; onClick?: () => void }) {
   return (
     <Button type="button" variant="outline" size="sm" className="shrink-0 pointer-coarse:h-11" disabled={busy} onClick={onClick}>
       {busy ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Check data-icon="inline-start" />}
