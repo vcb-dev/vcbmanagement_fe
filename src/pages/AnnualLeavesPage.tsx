@@ -23,6 +23,7 @@ import type {
 import { AddLeaveRowDialog } from '@/features/annual-leaves/AddLeaveRowDialog'
 import { AnnualLeaveTable } from '@/features/annual-leaves/AnnualLeaveTable'
 import { LeaveEditSheet } from '@/features/annual-leaves/LeaveEditSheet'
+import { MissingLeavePanel } from '@/features/annual-leaves/MissingLeavePanel'
 import { RecordLeaveDialog } from '@/features/annual-leaves/RecordLeaveDialog'
 import {
   useAnnualLeaves,
@@ -46,6 +47,8 @@ export function AnnualLeavesPage() {
   const [sort, setSort] = useState<LeaveSort>('added')
 
   const [addDialogOpen, setAddDialogOpen] = useState(false)
+  /** Người chọn sẵn khi mở "Thêm dòng phép" từ tab Chưa có phép. */
+  const [addUserId, setAddUserId] = useState<string | null>(null)
   const [recordDialogOpen, setRecordDialogOpen] = useState(false)
   const [recordRowId, setRecordRowId] = useState<string | null>(null)
   const [editingRow, setEditingRow] = useState<AnnualLeaveRow | null>(null)
@@ -160,7 +163,10 @@ export function AnnualLeavesPage() {
 
             <Button
               className="gap-1.5 pointer-coarse:h-10"
-              onClick={() => setAddDialogOpen(true)}
+              onClick={() => {
+                setAddUserId(null)
+                setAddDialogOpen(true)
+              }}
             >
               <Plus className="size-4" />
               <span>Thêm dòng phép</span>
@@ -182,7 +188,7 @@ export function AnnualLeavesPage() {
             <TabsTrigger value="all">Tất cả ({counts?.all ?? 0})</TabsTrigger>
             <TabsTrigger value="low">Sắp hết phép ({counts?.low ?? 0})</TabsTrigger>
             <TabsTrigger value="none">Chưa nghỉ ngày nào ({counts?.none ?? 0})</TabsTrigger>
-            <TabsTrigger value="nocontract">Chưa có ngày đóng BHXH ({counts?.nocontract ?? 0})</TabsTrigger>
+            <TabsTrigger value="noleave">Chưa có phép ({counts?.noleave ?? 0})</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -221,6 +227,39 @@ export function AnnualLeavesPage() {
         <div className="rounded-lg border border-dashed p-12 text-center text-muted-foreground">
           <p>Đang tải phép năm {year}...</p>
         </div>
+      ) : filter === 'noleave' ? (
+        // Tab Chưa có phép: các dòng phép chưa được tính phép năm này, rồi tới nhân sự chưa có dòng phép.
+        <div className="space-y-3">
+          {rows.length > 0 && (
+            <>
+              <AnnualLeaveTable
+                rows={rows}
+                year={year}
+                onEdit={handleEditRow}
+                onRecord={handleRecordRow}
+                onDelete={handleDeleteRow}
+              />
+              <PaginationFooter
+                data={data}
+                unit="nhân sự"
+                onPageChange={(p) => setPaging({ key: filterKey, page: p })}
+              />
+            </>
+          )}
+          <MissingLeavePanel
+            year={year}
+            search={q}
+            onAdd={(userId) => {
+              setAddUserId(userId)
+              setAddDialogOpen(true)
+            }}
+          />
+          {rows.length === 0 && counts?.missing === 0 && (
+            <div className="rounded-lg border border-dashed p-12 text-center text-muted-foreground">
+              <p>Mọi nhân sự full-time đã có phép năm {year}</p>
+            </div>
+          )}
+        </div>
       ) : counts?.all === 0 ? (
         <div className="rounded-lg border border-dashed p-12 text-center text-muted-foreground">
           <p>Chưa có dòng phép năm {year}. Bấm "Thêm dòng phép" để bắt đầu.</p>
@@ -249,6 +288,7 @@ export function AnnualLeavesPage() {
       {/* Dialog Thêm dòng phép */}
       <AddLeaveRowDialog
         year={year}
+        initialUserId={addUserId}
         open={addDialogOpen}
         onOpenChange={setAddDialogOpen}
       />

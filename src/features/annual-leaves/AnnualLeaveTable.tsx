@@ -89,6 +89,7 @@ function monthTooltip(row: AnnualLeaveRow, month: number, year: number): string 
   const days = row.months[month - 1]
   if (month < row.startMonth) {
     const contract = contractLabel(row)
+    if (contract && row.startMonthOverride !== null) return `Chưa tính phép · tính phép từ tháng ${row.startMonth}`
     return contract ? `Chưa tính phép · đóng BHXH ${contract}` : 'Chưa đóng BHXH, chưa có phép'
   }
   return days > 0 ? `Tháng ${month}/${year} · Nghỉ ${formatDays(days)} ngày` : 'Không nghỉ'

@@ -14,6 +14,15 @@ export function accruedLeaveDays(entitledDays: number, accruedMonths: number): n
   return Math.min(entitledDays, accruedMonths)
 }
 
+/**
+ * Số tháng đã tích phép của `year` tới tháng hiện tại, tính từ `startMonth` (cùng luật với server):
+ * năm đã qua tính đủ 12 tháng, năm chưa tới là 0.
+ */
+export function accruedLeaveMonths(year: number, startMonth: number, currentYear: number, currentMonth: number): number {
+  const last = year < currentYear ? 12 : year > currentYear ? 0 : currentMonth
+  return Math.max(0, last - startMonth + 1)
+}
+
 export const LEAVE_STATUS_LABEL: Record<LeaveStatus, string> = {
   over: 'Vượt phép',
   zero: 'Hết phép',

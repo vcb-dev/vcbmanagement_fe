@@ -29,12 +29,15 @@ function defaultEntitledDays(candidate: LeaveCandidate): number {
 
 interface AddLeaveRowDialogProps {
   year: number
+  /** Nhân sự chọn sẵn khi mở (bấm "Thêm dòng phép" ở tab Chưa có phép); không có thì chọn người đầu danh sách. */
+  initialUserId?: string | null
   open: boolean
   onOpenChange(open: boolean): void
 }
 
 export function AddLeaveRowDialog({
   year,
+  initialUserId = null,
   open,
   onOpenChange,
 }: AddLeaveRowDialogProps) {
@@ -54,14 +57,14 @@ export function AddLeaveRowDialog({
     if (initializedRef.current || isLoading) return
     initializedRef.current = true
     if (candidates.length > 0) {
-      const first = candidates[0]
+      const first = candidates.find((c) => c.id === initialUserId) ?? candidates[0]
       setSelectedUserId(first.id)
       setEntitledDays(defaultEntitledDays(first))
     } else {
       setSelectedUserId('')
       setEntitledDays(12)
     }
-  }, [open, isLoading, candidates])
+  }, [open, isLoading, candidates, initialUserId])
 
   const selectedCandidate = candidates.find((c) => c.id === selectedUserId)
   const noContract = selectedCandidate?.contractStartDate === null

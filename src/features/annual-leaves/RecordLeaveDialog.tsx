@@ -146,7 +146,9 @@ export function RecordLeaveDialog({
 
                   let labelExtra = ''
                   if (isLocked) labelExtra = ' (Đã chốt công)'
-                  else if (isBeforeContract) labelExtra = ' (Trước ngày đóng BHXH)'
+                  else if (isBeforeContract)
+                    labelExtra =
+                      selectedRow?.startMonthOverride != null ? ' (Chưa tính phép)' : ' (Trước ngày đóng BHXH)'
 
                   return (
                     <SelectItem

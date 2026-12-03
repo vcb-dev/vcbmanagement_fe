@@ -19,7 +19,12 @@ export interface AnnualLeaveRow {
   remainingDays: number
   months: number[]
   lockedMonths: number[]
+  /** Tháng bắt đầu tính phép đang dùng (1 đến 13, 13 = chưa có phép năm này). */
   startMonth: number
+  /** Tháng bắt đầu sửa tay; null = theo ngày đóng BHXH. */
+  startMonthOverride: number | null
+  /** Tháng bắt đầu suy từ ngày đóng BHXH (ngày 15 trở về trước tính từ tháng đó). */
+  autoStartMonth: number
   status: LeaveStatus
   suggestion: LeaveSuggestion | null
   user: {
@@ -41,11 +46,15 @@ export interface LeaveCandidate {
   suggestion: LeaveSuggestion | null
 }
 
-export type LeaveFilter = 'all' | 'low' | 'none' | 'nocontract'
+/** `noleave`: chưa có phép năm đó (dòng chưa đóng BHXH / đóng sau năm, và nhân sự chưa có dòng phép). */
+export type LeaveFilter = 'all' | 'low' | 'none' | 'noleave'
 export type LeaveSort = 'added' | 'name' | 'remain' | 'used'
 
-/** Số dòng theo từng tab trên cả năm; `recordable` = số dòng ghi nghỉ phép được (có phép năm đó). */
-export type LeaveCounts = Record<LeaveFilter | 'recordable', number>
+/**
+ * Số dòng theo từng tab trên cả năm; `recordable` = số dòng ghi nghỉ phép được (có phép năm đó).
+ * `missing` = nhân sự full-time đang làm chưa có dòng phép năm đó, đã tính trong `noleave`.
+ */
+export type LeaveCounts = Record<LeaveFilter | 'recordable' | 'missing', number>
 
 export interface AnnualLeavePage {
   items: AnnualLeaveRow[]
