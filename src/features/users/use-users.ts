@@ -44,7 +44,7 @@ export function useCreateUserProfile() {
       return res.data.data
     },
     onSuccess: (user) => {
-      toast.success(`Đã thêm nhân sự ${user.email}`)
+      toast.success(`Đã thêm nhân sự ${user.fullName ?? user.email}`)
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       void queryClient.invalidateQueries({ queryKey: ['departments'] })
       void queryClient.invalidateQueries({ queryKey: ['annual-leaves'] })

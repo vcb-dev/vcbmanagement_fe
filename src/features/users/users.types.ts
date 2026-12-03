@@ -14,6 +14,9 @@ export interface UserProfile {
 }
 
 export interface UserProfileInput {
+  fullName?: string
+  /** Email Google để đăng nhập; đổi thì người này đăng nhập bằng email mới. */
+  email?: string
   role: UserRole
   departmentId: string | null
   employmentType: EmploymentType
@@ -23,7 +26,9 @@ export interface UserProfileInput {
   isActive?: boolean
 }
 
-/** Thêm nhân sự: các ô như hộp thoại Sửa (tài khoản mới luôn đang hoạt động) và email đăng nhập bằng Google. */
-export interface CreateUserProfileInput extends Omit<UserProfileInput, 'isActive'> {
+/** Thêm nhân sự: các ô như hộp thoại Sửa (tài khoản mới luôn đang hoạt động), họ tên và email đăng nhập bằng Google. */
+export interface CreateUserProfileInput extends Omit<UserProfileInput, 'isActive' | 'fullName' | 'email'> {
   email: string
+  /** Bắt buộc: đăng nhập Google không ghi họ tên. */
+  fullName: string
 }
