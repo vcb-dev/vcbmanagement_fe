@@ -79,14 +79,23 @@ export function formatNumber(n: number): string {
   return String(n).replace('.', ',')
 }
 
-/** Phần "bao lâu" của đơn: "1,5 ngày · trừ phép năm", "1 giờ · ca sáng", "Làm tại cửa hàng". */
+/** Số giờ xin phép của đơn đi muộn / về sớm → "45 phút", "1 giờ", "1 giờ 30 phút". */
+export function excuseDurationLabel(hours: number): string {
+  const total = Math.round(hours * 60)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  if (!h) return `${m} phút`
+  return m ? `${h} giờ ${m} phút` : `${h} giờ`
+}
+
+/** Phần "bao lâu" của đơn: "1,5 ngày · trừ phép năm", "30 phút · ca sáng", "Làm tại cửa hàng". */
 export function durationLabel(r: Pick<LeaveRequest, 'type' | 'leaveDays' | 'deductAnnualLeave' | 'hours' | 'offsiteKind' | 'startShift'>): string {
   switch (r.type) {
     case 'leave':
       return `${formatNumber(r.leaveDays ?? 0)} ngày · ${r.deductAnnualLeave ? 'trừ phép năm' : 'không lương'}`
     case 'late_arrival':
     case 'early_leave':
-      return `${formatNumber(r.hours ?? 0)} giờ · ${SHIFT_LABEL[r.startShift].toLowerCase()}`
+      return `${excuseDurationLabel(r.hours ?? 0)} · ${SHIFT_LABEL[r.startShift].toLowerCase()}`
     case 'offsite':
       return r.offsiteKind ? OFFSITE_LABEL[r.offsiteKind] : ''
   }

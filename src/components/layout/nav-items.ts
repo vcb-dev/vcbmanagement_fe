@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarHeart,
+  CalendarOff,
   CalendarRange,
   ChartPie,
   ClipboardCheck,
@@ -135,6 +136,13 @@ export const NAV_GROUPS: NavGroup[] = [
         url: '/annual-leaves',
         icon: CalendarHeart,
         description: 'Phép năm và ngày nghỉ các tháng của nhân sự full-time',
+        roles: MANAGER_ROLES,
+      },
+      {
+        title: 'Ngày nghỉ & công chuẩn',
+        url: '/work-calendar',
+        icon: CalendarOff,
+        description: 'Ngày nghỉ từng tháng (kể cả Chủ nhật nghỉ / đi làm) và công chuẩn',
         roles: MANAGER_ROLES,
       },
       {

@@ -16,6 +16,7 @@ import {
   STATUS_LABEL,
   TYPE_META,
   allocationLabel,
+  excuseDurationLabel,
   fileSizeLabel,
   formatNumber,
   routeLabel,
@@ -296,7 +297,7 @@ export function LeaveRequestDetailPanel({
           </>
         )}
         {(detail.type === 'late_arrival' || detail.type === 'early_leave') && (
-          <Row label="Số giờ xin phép">{formatNumber(detail.hours ?? 0)} giờ</Row>
+          <Row label="Thời gian xin phép">{excuseDurationLabel(detail.hours ?? 0)}</Row>
         )}
         {detail.type === 'offsite' && detail.offsiteKind && <Row label="Hình thức">{OFFSITE_LABEL[detail.offsiteKind]}</Row>}
         <Row label="Lý do">

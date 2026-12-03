@@ -25,6 +25,7 @@ const MyLeaveRequestsPage = lazy(() =>
 )
 const LeaveRequestsPage = lazy(() => import('@/pages/LeaveRequestsPage').then((m) => ({ default: m.LeaveRequestsPage })))
 const DepartmentsPage = lazy(() => import('@/pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })))
+const WorkCalendarPage = lazy(() => import('@/pages/WorkCalendarPage').then((m) => ({ default: m.WorkCalendarPage })))
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })))
 const LatePage = lazy(() => import('@/pages/LatePage').then((m) => ({ default: m.LatePage })))
 const PartTimeTimesheetsPage = lazy(() => import('@/pages/PartTimeTimesheetsPage').then((m) => ({ default: m.PartTimeTimesheetsPage })))
@@ -98,6 +99,7 @@ export default function App() {
               <Route path="/part-time-timesheets" element={<PartTimeTimesheetsPage />} />
               <Route path="/annual-leaves" element={<AnnualLeavesPage />} />
               <Route path="/departments" element={<DepartmentsPage />} />
+              <Route path="/work-calendar" element={<WorkCalendarPage />} />
               <Route path="/users" element={<UsersPage />} />
             </Route>
             <Route element={<ProtectedRoute roles={LEAVE_REVIEWER_ROLES} />}>

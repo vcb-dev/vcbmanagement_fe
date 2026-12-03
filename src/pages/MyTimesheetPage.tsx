@@ -7,9 +7,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AttendanceMonthSummary } from '@/features/attendance/AttendanceMonthSummary'
 import { useMe } from '@/features/auth/use-auth'
-import { fullTimeLedger, ledgerDates, needsAttention, partTimeLedger, type LedgerFilter } from '@/features/my-timesheet/day-ledger'
+import {
+  SUNDAYS_OFF,
+  dayOffCalendar,
+  fullTimeLedger,
+  ledgerDates,
+  needsAttention,
+  partTimeLedger,
+  type LedgerFilter,
+} from '@/features/my-timesheet/day-ledger'
 import { MonthActions } from '@/features/my-timesheet/MonthActions'
 import { MonthSummaryCompact } from '@/features/my-timesheet/MonthSummaryCompact'
+import { SundayOvertimeCard } from '@/features/my-timesheet/SundayOvertimeCard'
 import { hasStickyActions, planOf } from '@/features/my-timesheet/month-plan'
 import type { MyTimesheet } from '@/features/my-timesheet/my-timesheet.types'
 import { TimesheetCalendar, type CalendarFocus } from '@/features/my-timesheet/TimesheetCalendar'
@@ -93,13 +102,19 @@ export function MyTimesheetPage() {
   const records = useMemo(() => new Map((data?.records ?? []).map((r) => [r.workDate, r])), [data])
   const ptDaysMap = useMemo(() => new Map((ptDays.data ?? []).map((d) => [d.date, d])), [ptDays.data])
 
+  /** Ngày nghỉ theo lịch quản lý cấu hình (Chủ nhật đi làm, ngày lễ…); part-time vẫn theo Chủ nhật. */
+  const dayOff = useMemo(
+    () => (data && !isPartTime ? dayOffCalendar(month, data.fullTime?.daysOff) : SUNDAYS_OFF),
+    [data, isPartTime, month],
+  )
+
   const days = useMemo(() => {
     if (!data) return []
     const dates = ledgerDates(month, today)
     return isPartTime
       ? partTimeLedger(dates, ptDaysMap, records, data.schedule, today)
-      : fullTimeLedger(dates, records, data.fullTime?.overtimeDays ?? [], data.schedule, today)
-  }, [data, isPartTime, month, today, ptDaysMap, records])
+      : fullTimeLedger(dates, records, data.fullTime?.overtimeDays ?? [], data.schedule, today, dayOff, data.offsiteDays)
+  }, [data, isPartTime, month, today, ptDaysMap, records, dayOff])
 
   function changeMonth(next: string) {
     setMonth(next)
@@ -153,6 +168,7 @@ export function MyTimesheetPage() {
       onFilterChange={setFilter}
       focus={focus}
       onDispute={dispute ? disputeDay : undefined}
+      isDayOff={dayOff.isDayOff}
       className="@min-[1136px]:flex-1"
     />
   ) : (
@@ -184,11 +200,15 @@ export function MyTimesheetPage() {
           <AttendanceMonthSummary month={month} maxMonth={currentMonth} onMonthChange={changeMonth} />
         </div>
 
-        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:items-center">
           <div className="min-w-0 space-y-1">
             <h2 className="sr-only sm:not-sr-only sm:text-2xl sm:font-semibold sm:tracking-tight">Công {formatMonth(month).toLowerCase()}</h2>
             {sheet.data ? <ProfileLine data={sheet.data} /> : <Skeleton className="h-5 w-full max-w-80" />}
           </div>
+          {/* Chỉ người thuộc bộ phận được tính tăng ca Chủ nhật (Kinh doanh), hoặc khi đã có số. Máy chủ bản cũ thì ẩn. */}
+          {data?.fullTime?.sundayOvertime && (data.fullTime.sundayOvertime.applies || data.fullTime.sundayOvertimeWorkdays > 0) && (
+            <SundayOvertimeCard summary={data.fullTime} monthEnded={month < currentMonth} className="w-full sm:w-auto sm:max-w-[30rem]" />
+          )}
         </header>
 
         {sheet.isError ? (

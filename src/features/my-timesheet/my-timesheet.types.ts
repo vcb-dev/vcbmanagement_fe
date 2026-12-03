@@ -41,8 +41,26 @@ export interface FullTimeSummary {
   overtimeWorkdays: number
   /** Tăng ca từng ngày do quản lý nhập (giờ), cộng lại bằng `overtimeWorkdays`. */
   overtimeDays: OvertimeDay[]
+  /** Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), không cộng vào tổng công. */
+  sundayOvertimeWorkdays: number
+  /** Tăng ca Chủ nhật đang ở đâu, để giải thích vì sao có hoặc chưa có. Máy chủ bản cũ chưa trả trường này. */
+  sundayOvertime?: SundayOvertimeStatus
   totalWorkdays: number
+  /** Số ngày đi làm theo lịch ngày nghỉ của tháng. */
   standardWorkdays: number
+  /** Các ngày nghỉ của tháng theo lịch ngày nghỉ (Chủ nhật nghỉ, ngày lễ…), kèm ghi chú nếu có. */
+  daysOff: { date: string; note: string | null }[]
+}
+
+export interface SundayOvertimeStatus {
+  /** Bộ phận được tính tăng ca Chủ nhật (Kinh doanh). */
+  applies: boolean
+  /** Số ca có chấm công vào Chủ nhật nghỉ trong tháng. */
+  shifts: number
+  /** Công tăng ca của các ca đó (0,25 công mỗi ca), được tính khi tổng công đủ công chuẩn. */
+  potentialWorkdays: number
+  /** Tổng công tháng (đã gồm công Chủ nhật) đã đủ công chuẩn. */
+  reachedStandard: boolean
 }
 
 export interface OvertimeDay {
@@ -121,6 +139,8 @@ export interface MyTimesheet {
   }
   /** Từng ngày có chấm công trong tháng, mới nhất trước. */
   records: DayRecord[]
+  /** Ngày có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công. Máy chủ bản cũ không có. */
+  offsiteDays?: { date: string; from: string }[]
   fullTime: FullTimeSummary | null
   partTime: PartTimeSummary | null
   leave: LeaveSummary | null

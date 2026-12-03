@@ -1,5 +1,5 @@
 import { NumberCell } from '@/components/number-cell'
-import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets.types'
+import { formatOvertime, formatWorkdays } from '@/features/monthly-timesheets/monthly-timesheets.types'
 import { formatDayMonth, weekdayShort } from '@/lib/format'
 import { LINE_BOTTOM } from '@/lib/table-lines'
 import { displayName } from '@/lib/user-display'
@@ -12,6 +12,7 @@ const INVALID = 'Nhập số giờ tăng ca, số thập phân, tối đa 3 ch�
 
 /**
  * Tăng ca trên điện thoại: một ngày (chọn ở dải ngày), mỗi nhân sự một dòng với ô nhập số giờ của ngày đó và tổng tháng.
+ * Tăng ca Chủ nhật (công) của Kinh doanh hiện dưới tên khi có.
  * Vẫn là bảng để Enter trên bàn phím số chuyển xuống ô của người kế tiếp.
  */
 export function OvertimeDayList({
@@ -49,6 +50,12 @@ export function OvertimeDayList({
                 {!row.user.isActive && 'Đã khoá · '}
                 {row.department?.name ?? 'Chưa gán bộ phận'}
               </span>
+              {row.sundayOvertimeWorkdays > 0 && (
+                <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground">
+                  Tăng ca CN{' '}
+                  <b className="font-semibold text-primary tabular-nums">{formatWorkdays(row.sundayOvertimeWorkdays)}</b> công
+                </span>
+              )}
             </td>
             <td className="border-b border-l px-2 py-1.5 text-center">
               {/* Màn cảm ứng không có rê chuột nên ô luôn có viền để biết chỗ bấm nhập; chữ 16px để iPhone không tự phóng to khi bấm vào. */}

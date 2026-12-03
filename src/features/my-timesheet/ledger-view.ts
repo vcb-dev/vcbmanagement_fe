@@ -3,7 +3,7 @@ import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets
 import type { WorkShift } from '@/features/part-time/part-time.types'
 import { formatDayMonth, formatDuration, formatTime, weekdayShort } from '@/lib/format'
 import { lateLevelLabel } from '@/lib/late-levels'
-import { SHIFT_NAME, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
+import { SHIFT_NAME, isSunday, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
 
 export type LedgerVariant = 'full_time' | 'part_time'
 
@@ -65,6 +65,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
     if (day.noLunch && s.key === 'morning' && which === 1) {
       return { ...EMPTY, caption: 'không chấm trưa', short: 'không chấm trưa' }
     }
+    if (s.offsiteSlots?.[which]) return { time: 'Ngoài VP', state: 'normal', caption: 'theo đơn', tone: 'info', short: 'ngoài VP' }
     if (which === 1 && s.inProgress) return { ...EMPTY, caption: 'đang trong ca', tone: 'live', short: 'đang làm' }
     const closed = which === 0 ? s.inClosed : s.outClosed
     if (closed || (closed === undefined && s.missing)) {
@@ -102,6 +103,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
 /** Ca không có giờ vào, ra cụ thể (part-time làm online, hoặc giờ quản lý bổ sung): gộp hai ô thành một. */
 export function mergedShift(s: LedgerShift): { text: string; caption: string | null; tone: Tone } | null {
   if (s.mode === 'online') return { text: 'Online', caption: s.workedMinutes ? formatDuration(s.workedMinutes) : null, tone: 'info' }
+  if (s.mode === 'offsite' && !s.missing) return { text: 'Ngoài VP', caption: 'theo đơn', tone: 'info' }
   if (s.mode !== 'none' && !s.inAt && !s.outAt && s.workedMinutes) {
     return { text: 'Bổ sung', caption: formatDuration(s.workedMinutes), tone: 'info' }
   }
@@ -127,6 +129,7 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   const early = sum(day.shifts, (s) => s.earlyMinutes)
   if (early > 0) return { text: `Về sớm ${formatDuration(early)}`, tone: 'warn' }
 
+  if (day.offsiteFrom) return { text: `Ngoài VP từ ${day.offsiteFrom}`, tone: 'info' }
   if (day.kind === 'live') return { text: 'Đang làm', tone: 'live' }
   if (day.kind === 'absent') {
     if (day.isToday) return { text: 'Chưa chấm công', tone: 'muted' }
@@ -134,7 +137,7 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
     if (day.unpunched) return { text: 'Chưa có công', tone: 'muted' }
     return variant === 'full_time' ? { text: 'Không chấm công', tone: 'error' } : { text: 'Không làm', tone: 'muted' }
   }
-  if (day.kind === 'sunday') return { text: 'Nghỉ', tone: 'muted' }
+  if (day.kind === 'off') return { text: day.dayOffNote || 'Nghỉ', tone: 'muted' }
   if (day.overtime > 0) return { text: `Tăng ca ${formatOvertime(day.overtime)} giờ`, tone: 'ot' }
   if (variant === 'part_time') {
     if (day.kind === 'online') return { text: `Online ${formatDuration(day.onlineMinutes)}`, tone: 'info' }
@@ -142,6 +145,12 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   }
   if (day.kind === 'half') return { text: 'Nửa ngày', tone: 'muted' }
   return { text: 'Đủ công', tone: 'ok' }
+}
+
+/** Nhãn đầy đủ của ngày nghỉ không chấm công: "Nghỉ · Nghỉ lễ Quốc khánh", "Chủ nhật · nghỉ" hoặc "Ngày nghỉ". */
+export function dayOffLabel(day: LedgerDay): string {
+  if (day.dayOffNote) return `Nghỉ · ${day.dayOffNote}`
+  return isSunday(day.date) ? 'Chủ nhật · nghỉ' : 'Ngày nghỉ'
 }
 
 /** "07:54 – 17:34": giờ vào đầu tiên và giờ ra cuối cùng trong ngày; trống khi không có ca nào có giờ. */

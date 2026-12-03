@@ -1,6 +1,7 @@
 import { Info, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { DateInput } from '@/components/date-input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -17,13 +18,22 @@ import { cn } from '@/lib/utils'
 import { AttachmentDropzone } from './AttachmentDropzone'
 import { LATE_EXCUSE_MINUTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
 import type { LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
-import { useApprovers, useCreateLeaveRequest } from './use-leave-requests'
+import { useApprovers, useCreateLeaveRequest, useLeaveRequestOptions } from './use-leave-requests'
 
 const LAST_APPROVER_KEY = 'vcb.leave-requests.approver'
 /** Ô chọn người duyệt đang tạm ẩn (bật lại ở lib/features.ts). */
 const PICK_APPROVER = FEATURES.leaveApproverPicker
 const QUICK_DAYS = [0.5, 1, 2, 3]
-const QUICK_HOURS = [0.5, 1, 1.5, 2]
+/** Đi muộn / về sớm: nhập theo phút (mặc định) hoặc theo giờ, gửi lên luôn là số phút. */
+type ExcuseUnit = 'minute' | 'hour'
+const EXCUSE_UNIT: Record<ExcuseUnit, { title: string; label: string; picks: number[]; perUnit: number }> = {
+  minute: { title: 'Phút', label: 'phút', picks: [15, 30, 45, 60], perUnit: 1 },
+  hour: { title: 'Giờ', label: 'giờ', picks: [0.5, 1, 1.5, 2], perUnit: 60 },
+}
+const MAX_EXCUSE_MINUTES = 8 * 60
+const DEFAULT_EXCUSE_MINUTES = 60
+/** "1,5" hay "1.5" → 1.5; rỗng → NaN. */
+const parseDecimal = (s: string) => (s.trim() ? Number(s.trim().replace(',', '.')) : NaN)
 
 const DATE_LABEL: Record<LeaveRequestType, [string, string]> = {
   leave: ['Nghỉ từ ngày', 'Từ giờ'],
@@ -130,6 +140,8 @@ export function LeaveRequestFormDialog({
   const { data: today } = useAttendanceToday()
   const { data: approvers = [], isLoading: approversLoading } = useApprovers(open && PICK_APPROVER)
   const create = useCreateLeaveRequest()
+  const { data: options } = useLeaveRequestOptions(open)
+  const offsiteAllowed = options?.offsiteAllowed ?? true
 
   const schedule = today?.schedule
   const isPartTime = me?.employmentType === 'part_time'
@@ -140,7 +152,8 @@ export function LeaveRequestFormDialog({
   const [leaveDays, setLeaveDays] = useState(1)
   const [deduct, setDeduct] = useState<boolean | null>(null)
   const [handover, setHandover] = useState('')
-  const [hours, setHours] = useState(1)
+  const [excuseUnit, setExcuseUnit] = useState<ExcuseUnit>('minute')
+  const [excuseValue, setExcuseValue] = useState(String(DEFAULT_EXCUSE_MINUTES))
   const [offsiteKind, setOffsiteKind] = useState<OffsiteWorkKind | null>(null)
   const [reason, setReason] = useState('')
   const [approverId, setApproverId] = useState('')
@@ -159,7 +172,8 @@ export function LeaveRequestFormDialog({
     setLeaveDays(1)
     setDeduct(null)
     setHandover('')
-    setHours(1)
+    setExcuseUnit('minute')
+    setExcuseValue(String(DEFAULT_EXCUSE_MINUTES))
     setOffsiteKind(null)
     setReason('')
     setFiles([])
@@ -187,6 +201,16 @@ export function LeaveRequestFormDialog({
     return schedule.evening && minutes >= toMinutes(schedule.afternoonEnd.slice(0, 5)) ? 'ca tối' : 'ca chiều'
   }, [schedule, startTime])
 
+  /** Số phút xin phép theo ô nhập và đơn vị đang chọn. */
+  const excuseMinutes = Math.round(parseDecimal(excuseValue) * EXCUSE_UNIT[excuseUnit].perUnit)
+
+  /** Đổi đơn vị thì đổi luôn số trong ô cho cùng khoảng thời gian. */
+  function changeExcuseUnit(next: ExcuseUnit) {
+    if (next === excuseUnit) return
+    setExcuseUnit(next)
+    if (excuseMinutes > 0) setExcuseValue(String(Math.round((excuseMinutes / EXCUSE_UNIT[next].perUnit) * 100) / 100))
+  }
+
   const [dateLabel, timeLabel] = DATE_LABEL[type]
   const excuse = type === 'late_arrival' || type === 'early_leave'
   /** Các trường bắt buộc còn trống, theo thứ tự trên form. */
@@ -196,7 +220,7 @@ export function LeaveRequestFormDialog({
     type === 'leave' && !(leaveDays > 0) && 'số ngày nghỉ',
     type === 'leave' && deduct === null && 'có trừ phép năm không',
     type === 'leave' && !handover.trim() && 'người nhận bàn giao',
-    excuse && !(hours > 0) && 'số giờ xin phép',
+    excuse && !(excuseMinutes > 0) && 'thời gian xin phép',
     type === 'offsite' && !offsiteKind && 'chi tiết công việc bên ngoài',
     !reason.trim() && 'lý do xin phép',
     PICK_APPROVER && !approverId && 'quản lý trực tiếp',
@@ -209,6 +233,10 @@ export function LeaveRequestFormDialog({
       toast.error(`Còn thiếu: ${missingFields.join(', ')}.`)
       return
     }
+    if (excuse && excuseMinutes > MAX_EXCUSE_MINUTES) {
+      toast.error(`Thời gian xin phép tối đa ${MAX_EXCUSE_MINUTES} phút (8 giờ).`)
+      return
+    }
     try {
       const res = await create.mutateAsync({
         type,
@@ -219,7 +247,7 @@ export function LeaveRequestFormDialog({
         acknowledged,
         attachments: files,
         ...(type === 'leave' ? { leaveDays, deductAnnualLeave: deduct!, handover: handover.trim() } : {}),
-        ...(excuse ? { hours } : {}),
+        ...(excuse ? { minutes: excuseMinutes } : {}),
         ...(type === 'offsite' ? { offsiteKind: offsiteKind! } : {}),
       })
       if (PICK_APPROVER) saveLastApprover(approverId)
@@ -249,16 +277,18 @@ export function LeaveRequestFormDialog({
                 {TYPE_ORDER.map((t) => {
                   const meta = TYPE_META[t]
                   const checked = type === t
+                  const disabled = t === 'offsite' && !offsiteAllowed
                   return (
                     <button
                       key={t}
                       type="button"
                       role="radio"
                       aria-checked={checked}
+                      disabled={disabled}
                       onClick={() => changeType(t)}
                       className={cn(
                         'flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors',
-                        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
                         checked ? 'border-primary bg-primary/5 ring-1 ring-primary dark:bg-primary/10' : 'hover:bg-muted/50',
                       )}
                     >
@@ -267,7 +297,9 @@ export function LeaveRequestFormDialog({
                       </span>
                       <span className="min-w-0">
                         <span className="block text-sm leading-tight font-medium">{meta.label}</span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{meta.hint}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                          {disabled ? 'Kinh doanh không làm việc ngoài văn phòng' : meta.hint}
+                        </span>
                       </span>
                     </button>
                   )
@@ -275,18 +307,25 @@ export function LeaveRequestFormDialog({
               </div>
             </section>
 
+            {/* min-w-0: ô ngày / giờ gốc của trình duyệt có bề rộng tối thiểu riêng, không chặn thì tràn sang cột bên cạnh. */}
             <section className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="lr-date" className="text-xs font-medium">
-                  {dateLabel}
-                </Label>
-                <Input id="lr-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+              <div className="min-w-0 space-y-1.5">
+                <Label className="text-xs font-medium">{dateLabel}</Label>
+                {/* Ngày dạng 03/12/2026 ở mọi máy: Android / iPhone tự vẽ "ngày 3 thg 12, 2026", dài quá ô. */}
+                <DateInput aria-label={dateLabel} value={startDate} onChange={setStartDate} className="flex w-full" />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="lr-time" className="text-xs font-medium">
                   {timeLabel}
                 </Label>
-                <Input id="lr-time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                <Input
+                  id="lr-time"
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  required
+                  className="block appearance-none"
+                />
               </div>
               {shiftHint && type !== 'leave' && type !== 'offsite' && (
                 <p className="col-span-2 -mt-1 text-xs text-muted-foreground">Tính vào {shiftHint} ngày đó.</p>
@@ -351,22 +390,44 @@ export function LeaveRequestFormDialog({
 
             {(type === 'late_arrival' || type === 'early_leave') && (
               <section className="space-y-1.5">
-                <Label htmlFor="lr-hours" className="text-xs font-medium">
-                  Thời gian {type === 'late_arrival' ? 'đi muộn' : 'về sớm'} xin phép (số giờ)
+                <Label htmlFor="lr-excuse" className="text-xs font-medium">
+                  Thời gian {type === 'late_arrival' ? 'đi muộn' : 'về sớm'} xin phép (số {EXCUSE_UNIT[excuseUnit].label})
                 </Label>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
-                    id="lr-hours"
+                    id="lr-excuse"
                     type="number"
-                    inputMode="decimal"
-                    min={0.1}
-                    max={8}
-                    step={0.1}
-                    value={Number.isNaN(hours) ? '' : hours}
-                    onChange={(e) => setHours(parseFloat(e.target.value))}
+                    inputMode={excuseUnit === 'minute' ? 'numeric' : 'decimal'}
+                    min={excuseUnit === 'minute' ? 1 : 0.1}
+                    max={MAX_EXCUSE_MINUTES / EXCUSE_UNIT[excuseUnit].perUnit}
+                    step={excuseUnit === 'minute' ? 1 : 'any'}
+                    value={excuseValue}
+                    onChange={(e) => setExcuseValue(e.target.value)}
                     className="w-24"
                   />
-                  <QuickPicks values={QUICK_HOURS} current={hours} unit="giờ" onPick={setHours} />
+                  <div role="radiogroup" aria-label="Đơn vị" className="inline-flex h-9 rounded-md border p-0.5">
+                    {(Object.keys(EXCUSE_UNIT) as ExcuseUnit[]).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        role="radio"
+                        aria-checked={excuseUnit === u}
+                        onClick={() => changeExcuseUnit(u)}
+                        className={cn(
+                          'rounded px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                          excuseUnit === u ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
+                        )}
+                      >
+                        {EXCUSE_UNIT[u].title}
+                      </button>
+                    ))}
+                  </div>
+                  <QuickPicks
+                    values={EXCUSE_UNIT[excuseUnit].picks}
+                    current={parseDecimal(excuseValue)}
+                    unit={EXCUSE_UNIT[excuseUnit].label}
+                    onPick={(n) => setExcuseValue(String(n))}
+                  />
                 </div>
                 {type === 'late_arrival' && (
                   <p className="flex gap-1.5 rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -391,6 +452,13 @@ export function LeaveRequestFormDialog({
                   columns={1}
                   options={(Object.keys(OFFSITE_LABEL) as OffsiteWorkKind[]).map((k) => ({ value: k, title: OFFSITE_LABEL[k] }))}
                 />
+                <p className="flex gap-1.5 rounded-md bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                  <Info className="mt-px size-3.5 shrink-0" />
+                  <span>
+                    Đơn được duyệt thì từ {startTime || 'giờ trên đơn'} đến hết ngày được tính công, không cần check-in / check-out.
+                    Các lượt chấm trước giờ đó vẫn chấm như bình thường.
+                  </span>
+                </p>
               </section>
             )}
 

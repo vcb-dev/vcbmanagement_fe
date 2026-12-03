@@ -135,7 +135,8 @@ export interface CreateLeaveRequestInput {
   leaveDays?: number
   deductAnnualLeave?: boolean
   handover?: string
-  hours?: number
+  /** Đi muộn / về sớm: số phút xin phép. */
+  minutes?: number
   offsiteKind?: OffsiteWorkKind
   /** Bỏ trống khi ô chọn người duyệt đang ẩn. */
   approverId?: string

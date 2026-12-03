@@ -17,6 +17,7 @@ import {
   MANUAL_FIELDS,
   STATUS_LABEL,
   STATUS_TONE,
+  SUNDAY_OVERTIME_HINT,
   formatOvertime,
   formatWorkdays,
   isOverLeave,
@@ -297,7 +298,7 @@ export function MonthlyDetailSheet({
 
           <section className="space-y-2">
             <SectionTitle title="Tự động" hint="từ chấm công, tự cập nhật" />
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Metric label="Công máy" value={formatWorkdays(row.machineWorkdays)} />
               <Metric
                 label="Thiếu in/out"
@@ -309,7 +310,13 @@ export function MonthlyDetailSheet({
                 value={formatHoursMinutes(row.lateMinutes)}
                 tone={row.lateMinutes ? 'text-amber-600 dark:text-amber-400' : undefined}
               />
+              <Metric
+                label="Tăng ca Chủ nhật"
+                value={`${formatWorkdays(row.sundayOvertimeWorkdays)} công`}
+                tone={row.sundayOvertimeWorkdays ? 'text-primary' : undefined}
+              />
             </div>
+            <p className="text-xs text-muted-foreground">{SUNDAY_OVERTIME_HINT}.</p>
           </section>
 
           <section className="space-y-2">

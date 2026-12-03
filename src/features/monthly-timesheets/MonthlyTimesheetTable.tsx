@@ -10,6 +10,7 @@ import {
   MANUAL_FIELDS,
   STATUS_LABEL,
   STATUS_TONE,
+  SUNDAY_OVERTIME_HINT,
   formatOvertime,
   formatWorkdays,
   isOverLeave,
@@ -123,7 +124,7 @@ export function MonthlyTimesheetTable({
             <th rowSpan={2} scope="col" className={cn(HEAD, 'hidden min-w-28 md:table-cell')}>
               Bộ phận
             </th>
-            <th colSpan={3} scope="colgroup" className={GROUP} title="Tính lại từ chấm công mỗi lần tải">
+            <th colSpan={4} scope="colgroup" className={GROUP} title="Tính lại từ chấm công mỗi lần tải">
               <span className={GROUP_LABEL}>Tự động</span>
             </th>
             <th colSpan={TABLE_MANUAL_FIELDS.length + 1} scope="colgroup" className={cn(GROUP, MANUAL_HEAD)} title="Quản lý nhập, bấm vào ô để sửa">
@@ -160,6 +161,10 @@ export function MonthlyTimesheetTable({
             >
               Đi muộn
               <span className={SUB}>số phút</span>
+            </th>
+            <th scope="col" className={HEAD} title={SUNDAY_OVERTIME_HINT}>
+              Tăng ca CN
+              <span className={SUB}>công</span>
             </th>
             {TABLE_MANUAL_FIELDS.map((f) => (
               <th
@@ -213,6 +218,9 @@ export function MonthlyTimesheetTable({
               </td>
               <td className={CELL}>
                 <Count value={row.lateMinutes} warn />
+              </td>
+              <td className={CELL}>
+                <Count value={row.sundayOvertimeWorkdays} />
               </td>
               {TABLE_MANUAL_FIELDS.map((f) => {
                 const isLeave = f.field === 'leaveDays'
