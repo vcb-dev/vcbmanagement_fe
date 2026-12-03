@@ -1,3 +1,4 @@
+import { type CSSProperties } from 'react'
 import { useTheme } from 'next-themes'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from 'lucide-react'
@@ -12,6 +13,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       position="top-right"
       offset={{ top: 'calc(3.5rem + env(safe-area-inset-top, 0px) + 0.75rem)', right: '1rem' }}
+      style={{ '--width': 'min(356px, calc(100vw - 2rem))' } as CSSProperties}
       duration={2800}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
