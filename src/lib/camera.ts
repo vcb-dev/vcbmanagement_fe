@@ -49,11 +49,16 @@ export async function attachCameraStream(video: HTMLVideoElement, stream: MediaS
       video.addEventListener('loadeddata', done)
     })
   }
-  try {
-    await video.play()
-  } catch {
-    await new Promise((resolve) => window.setTimeout(resolve, 200))
-    await video.play()
+  // iOS khi mở từ PWA màn hình chính (standalone): play() có thể resolve nhưng video chưa ra frame
+  // (preview xám). Gọi play() lại vài lần cho tới khi có khung hình.
+  for (let i = 0; i < 6; i++) {
+    try {
+      await video.play()
+    } catch {
+      // bị chặn tạm thời, thử lại ở vòng sau
+    }
+    if (video.videoWidth > 0) break
+    await new Promise((resolve) => window.setTimeout(resolve, 250))
   }
 }
 

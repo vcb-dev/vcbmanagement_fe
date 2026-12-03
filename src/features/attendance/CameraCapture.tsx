@@ -51,6 +51,16 @@ export function CameraCapture({
 
   useEffect(() => stop, [])
 
+  // iOS PWA standalone: khi app quay lại foreground, video hay bị dừng/đen — ép play lại.
+  useEffect(() => {
+    if (state !== 'live') return
+    const replay = () => {
+      if (document.visibilityState === 'visible') void videoRef.current?.play().catch(() => {})
+    }
+    document.addEventListener('visibilitychange', replay)
+    return () => document.removeEventListener('visibilitychange', replay)
+  }, [state])
+
   useEffect(() => {
     if (!previewUrl) return
     return () => URL.revokeObjectURL(previewUrl)
