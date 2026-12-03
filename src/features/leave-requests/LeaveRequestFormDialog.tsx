@@ -1,6 +1,7 @@
 import { Info, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { DateInput } from '@/components/date-input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -306,18 +307,25 @@ export function LeaveRequestFormDialog({
               </div>
             </section>
 
+            {/* min-w-0: ô ngày / giờ gốc của trình duyệt có bề rộng tối thiểu riêng, không chặn thì tràn sang cột bên cạnh. */}
             <section className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="lr-date" className="text-xs font-medium">
-                  {dateLabel}
-                </Label>
-                <Input id="lr-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+              <div className="min-w-0 space-y-1.5">
+                <Label className="text-xs font-medium">{dateLabel}</Label>
+                {/* Ngày dạng 03/12/2026 ở mọi máy: Android / iPhone tự vẽ "ngày 3 thg 12, 2026", dài quá ô. */}
+                <DateInput aria-label={dateLabel} value={startDate} onChange={setStartDate} className="flex w-full" />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="lr-time" className="text-xs font-medium">
                   {timeLabel}
                 </Label>
-                <Input id="lr-time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                <Input
+                  id="lr-time"
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  required
+                  className="block appearance-none"
+                />
               </div>
               {shiftHint && type !== 'leave' && type !== 'offsite' && (
                 <p className="col-span-2 -mt-1 text-xs text-muted-foreground">Tính vào {shiftHint} ngày đó.</p>
