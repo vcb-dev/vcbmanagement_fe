@@ -279,7 +279,7 @@ export function UserProfileDialog({
                 </Select>
               </Field>
               <Field>
-                <FieldLabel htmlFor="user-contract">Ngày ký hợp đồng</FieldLabel>
+                <FieldLabel htmlFor="user-contract">Ngày đóng BHXH</FieldLabel>
                 <Input
                   id="user-contract"
                   type="date"

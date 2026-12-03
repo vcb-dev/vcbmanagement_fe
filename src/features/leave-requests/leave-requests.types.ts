@@ -170,3 +170,17 @@ export interface LeaveNotifications {
     reviewedAt: string
   }[]
 }
+
+/** Quỹ phút đi muộn có phép của chính mình trong một tháng (GET /leave-requests/late-quota). */
+export interface LateQuota {
+  /** "YYYY-MM" */
+  month: string
+  /** Tổng quỹ mỗi tháng (60 phút). */
+  quota: number
+  /** Phút muộn thực tế đã trừ vào quỹ bởi các đơn đã duyệt. */
+  used: number
+  left: number
+  /** Đơn xin đi muộn đang chờ duyệt trong tháng và tổng số phút đã xin (chưa trừ vào quỹ). */
+  pendingCount: number
+  pendingMinutes: number
+}

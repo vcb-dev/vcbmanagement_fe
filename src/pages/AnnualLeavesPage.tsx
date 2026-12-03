@@ -120,12 +120,12 @@ export function AnnualLeavesPage() {
           <>
             {/* Điện thoại: chỉ giữ ý chính, đoạn giải thích đầy đủ hiện từ md trở lên. */}
             <span className="md:hidden">
-              Mỗi tháng đã hết, từ tháng ký hợp đồng, được 1 ngày phép. Chỉ áp dụng cho nhân sự full-time.
+              Từ tháng đóng BHXH, mỗi tháng mới bắt đầu được cộng 1 ngày phép. Chỉ áp dụng cho nhân sự full-time.
             </span>
             <span className="hidden md:inline">
-              Mỗi người một dòng phép năm: phép cả năm và số ngày nghỉ từng tháng. Mỗi tháng đã hết, từ tháng ký hợp
-              đồng, được 1 ngày phép (không vượt phép cả năm); sang năm tính lại. Số còn lại hệ thống tự tính. Tháng
-              trước ngày ký hợp đồng hiện sọc chéo; chưa có ngày ký hợp đồng thì chưa có phép. Chỉ áp dụng cho nhân sự
+              Mỗi người một dòng phép năm: phép cả năm và số ngày nghỉ từng tháng. Từ tháng đóng
+              BHXH, mỗi tháng mới bắt đầu được cộng 1 ngày phép (không vượt phép cả năm); sang năm tính lại. Số còn lại hệ thống tự tính. Tháng
+              trước ngày đóng BHXH hiện sọc chéo; chưa có ngày đóng BHXH thì chưa có phép. Chỉ áp dụng cho nhân sự
               full-time.
             </span>
           </>
@@ -182,7 +182,7 @@ export function AnnualLeavesPage() {
             <TabsTrigger value="all">Tất cả ({counts?.all ?? 0})</TabsTrigger>
             <TabsTrigger value="low">Sắp hết phép ({counts?.low ?? 0})</TabsTrigger>
             <TabsTrigger value="none">Chưa nghỉ ngày nào ({counts?.none ?? 0})</TabsTrigger>
-            <TabsTrigger value="nocontract">Chưa có ngày ký HĐ ({counts?.nocontract ?? 0})</TabsTrigger>
+            <TabsTrigger value="nocontract">Chưa có ngày đóng BHXH ({counts?.nocontract ?? 0})</TabsTrigger>
           </TabsList>
         </Tabs>
 

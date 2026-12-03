@@ -10,12 +10,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { AttendancePhotos } from '@/features/attendance/AttendancePhoto'
 import type { ShiftRecord } from '@/features/attendance/attendance.types'
 import { DAY_KIND_LABEL, DAY_KIND_STYLE, dayKind, daysOfMonth } from '@/features/my-timesheet/day-status'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDateTime, formatDayMonth, formatDuration, formatWorkDate } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
+import { cn } from '@/lib/utils'
 import {
   SLOT_KEYS,
   SLOT_NAMES,
@@ -24,6 +24,7 @@ import {
   type BoardPerson,
   type DayTimes,
 } from './attendance-board.types'
+import { BoardDayPhotos } from './BoardDayPhotos'
 import { useAdjustDay, useBoardDay, useRestoreDay } from './use-attendance-board'
 
 const NOTE_MAX = 500
@@ -116,6 +117,8 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
   const [note, setNote] = useState(adjustment?.note ?? '')
   const [confirmRestore, setConfirmRestore] = useState(false)
   const kind = dayKind(record ?? undefined, detail.date === today)
+  // Admin, quản lý không bắt buộc chấm công: không báo thiếu chấm, đi muộn, về sớm.
+  const exempt = detail.attendanceExempt
   const name = displayName(detail.user)
   const evening = record?.evening ?? undefined
   const shifts = [record?.morning, record?.morning, record?.afternoon, record?.afternoon, evening, evening]
@@ -132,7 +135,7 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
         label={i % 2 === 0 ? 'Giờ vào' : 'Giờ ra'}
         value={values[i]}
         original={differs ? original[i] : undefined}
-        deviation={deviationText(shifts[i], i % 2 === 0 ? 'in' : 'out')}
+        deviation={exempt ? null : deviationText(shifts[i], i % 2 === 0 ? 'in' : 'out')}
         disabled={!editable || adjust.isPending}
         onChange={(value) => setValues((list) => list.map((v, j) => (j === i ? value : v)))}
       />
@@ -202,15 +205,19 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="secondary" className={DAY_KIND_STYLE[kind]}>
-            {DAY_KIND_LABEL[kind]}
-          </Badge>
+          {exempt ? (
+            <Badge variant="secondary">Không bắt buộc chấm công</Badge>
+          ) : (
+            <Badge variant="secondary" className={DAY_KIND_STYLE[kind]}>
+              {DAY_KIND_LABEL[kind]}
+            </Badge>
+          )}
           {adjustment && (
             <Badge variant="secondary" className="bg-sky-500/10 text-sky-700 dark:text-sky-400">
               Đã bổ sung
             </Badge>
           )}
-          {!!record?.lateMinutes && (
+          {!exempt && !!record?.lateMinutes && (
             <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 dark:text-amber-400">
               Muộn {formatDuration(record.lateMinutes)}
             </Badge>
@@ -224,6 +231,12 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
             {detail.lockedReason}
           </p>
         )}
+
+        {record && record.punches.length > 0 && <BoardDayPhotos record={record} title={name} />}
+
+        <h3 className={cn('text-sm font-medium', record && record.punches.length > 0 && 'border-t pt-4')}>
+          Giờ chấm công
+        </h3>
 
         {adjustment && (
           <div className="space-y-1 rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-900 dark:text-sky-200">
@@ -282,12 +295,6 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
           </Field>
         )}
 
-        {record && record.punches.length > 0 && (
-          <div className="flex items-center justify-between gap-3 border-t pt-3">
-            <span className="text-sm text-muted-foreground">Ảnh chấm công gốc</span>
-            <AttendancePhotos record={record} title={name} />
-          </div>
-        )}
       </div>
 
       {editable && (

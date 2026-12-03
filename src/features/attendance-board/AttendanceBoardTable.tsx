@@ -75,6 +75,7 @@ export function PersonCell({
           <span className="block truncate text-[11px] leading-tight text-muted-foreground">
             {!user.isActive && 'Đã khoá · '}
             {person.employmentType === 'part_time' && `${EMPLOYMENT_LABEL.part_time} · `}
+            {person.attendanceExempt && 'Không bắt buộc chấm · '}
             {/* Màn hẹp không có cột Bộ phận nên hiện bộ phận thay cho email. */}
             <span className="md:hidden">{person.department?.name ?? 'Chưa gán bộ phận'}</span>
             <span className="hidden md:inline">{user.email}</span>

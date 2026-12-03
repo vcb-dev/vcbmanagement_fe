@@ -154,7 +154,7 @@ export function LeaveEditSheet({
               </div>
 
               <p className="text-[11px] text-muted-foreground text-center">
-                Mỗi tháng đã hết (từ tháng bắt đầu tính phép) được 1 ngày, không vượt phép cả năm.
+                Từ tháng bắt đầu tính phép, mỗi tháng mới bắt đầu được cộng 1 ngày, không vượt phép cả năm.
                 Còn lại = có đến nay − tổng các tháng.
               </p>
             </div>
@@ -199,7 +199,7 @@ export function LeaveEditSheet({
                 </div>
               ) : (
                 <p className="text-xs text-amber-600 dark:text-amber-400">
-                  Chưa có ngày ký HĐ của {row.user.name} nên chưa có phép. Nhập ngày ký ở Danh sách nhân sự.
+                  Chưa có ngày đóng BHXH của {row.user.name} nên chưa có phép. Nhập ngày đóng BHXH ở Danh sách nhân sự.
                 </p>
               )}
             </div>
@@ -232,7 +232,7 @@ export function LeaveEditSheet({
                           </span>
                         ) : isBeforeContract ? (
                           <span className="text-[10px] text-muted-foreground">
-                            {row.user.contractStartDate ? 'Trước ngày ký HĐ' : 'Chưa ký HĐ'}
+                            {row.user.contractStartDate ? 'Trước ngày đóng BHXH' : 'Chưa đóng BHXH'}
                           </span>
                         ) : isThisMonth ? (
                           <span className="text-[10px] text-primary font-medium">

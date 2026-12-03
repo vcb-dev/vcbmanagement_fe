@@ -25,7 +25,7 @@ import {
   shiftYmd,
   todayYmd,
 } from '@/lib/format'
-import { ROLE_LABEL, displayName, isManagerRole } from '@/lib/user-display'
+import { ROLE_LABEL, displayName, isAttendanceExempt, isManagerRole } from '@/lib/user-display'
 
 export function AttendancePage() {
   const { data: user } = useMe()
@@ -123,7 +123,11 @@ function TeamBoard() {
                   )}
                   <TableCell className="tabular-nums">{formatDuration(record?.workedMinutes)}</TableCell>
                   <TableCell>
-                    <AttendanceStatus record={record} live={date === today} />
+                    {!record && isAttendanceExempt(user.role) ? (
+                      <span className="text-xs text-muted-foreground">Không bắt buộc</span>
+                    ) : (
+                      <AttendanceStatus record={record} live={date === today} />
+                    )}
                   </TableCell>
                   <TableCell>
                     <AttendancePhotos record={record} title={displayName(user)} />

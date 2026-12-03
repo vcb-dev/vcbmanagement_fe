@@ -104,7 +104,7 @@ function ManagerCell({ link, compact = false }: { link: UserManagerLink | undefi
 
 /**
  * Một nhân sự khi khung hẹp (điện thoại, máy tính bảng, laptop nhỏ có sidebar mở): ảnh bên trái, tên và email,
- * rồi vai trò (nếu không phải nhân viên), loại, bộ phận, tầng, ca làm, ngày ký HĐ ngay dưới để không phải vuốt ngang; nút Sửa ở bên phải.
+ * rồi vai trò (nếu không phải nhân viên), loại, bộ phận, tầng, ca làm, ngày đóng BHXH ngay dưới để không phải vuốt ngang; nút Sửa ở bên phải.
  */
 function UserItem({
   user: u,
@@ -139,7 +139,7 @@ function UserItem({
           <span className="whitespace-nowrap">{u.officeFloor ? `Tầng ${u.officeFloor}` : 'Chưa gán tầng'}</span>
           <span>{department ? shiftLabel(department) : 'Giờ mặc định'}</span>
           <span className="whitespace-nowrap">
-            {u.contractStartDate ? `Ký HĐ ${formatDate(u.contractStartDate)}` : 'Chưa có ngày ký HĐ'}
+            {u.contractStartDate ? `Đóng BHXH ${formatDate(u.contractStartDate)}` : 'Chưa có ngày đóng BHXH'}
           </span>
         </p>
         <p className="text-xs text-muted-foreground">
@@ -346,7 +346,7 @@ export function UsersPage() {
                   <TableHead className={HEAD}>Người quản lý</TableHead>
                   <TableHead className={HEAD}>Tầng</TableHead>
                   {showShift && <TableHead className={HEAD}>Ca làm</TableHead>}
-                  <TableHead className={HEAD}>Ngày ký HĐ</TableHead>
+                  <TableHead className={HEAD}>Ngày đóng BHXH</TableHead>
                   {canEdit && <TableHead className="w-20" />}
                 </TableRow>
               </TableHeader>

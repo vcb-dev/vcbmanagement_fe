@@ -79,9 +79,9 @@ export interface LeaveSummary {
   year: number
   /** Phép cả năm. */
   entitledDays: number
-  /** Số tháng đã tích phép tới tháng đang chạy (các tháng đã hết, kể từ tháng bắt đầu tính phép). */
+  /** Số tháng đã tích phép tới tháng đang chạy (kể cả tháng đang chạy, từ tháng bắt đầu tính phép). */
   accruedMonths: number
-  /** Phép có đến nay: mỗi tháng đã hết (từ tháng bắt đầu tính phép) được 1 ngày, không vượt cả năm. */
+  /** Phép có đến nay: mỗi tháng (từ tháng bắt đầu tính phép) được 1 ngày ngay khi tháng bắt đầu, không vượt cả năm. */
   accruedDays: number
   usedDays: number
   /** Có đến nay − đã nghỉ. */

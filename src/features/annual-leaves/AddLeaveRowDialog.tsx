@@ -22,7 +22,7 @@ import { getApiErrorMessage } from '@/lib/api-client'
 import type { LeaveCandidate } from './annual-leaves.types'
 import { useCreateLeaveRow, useLeaveCandidates } from './use-annual-leaves'
 
-/** Số điền sẵn: theo gợi ý; chưa có ngày ký HĐ thì chưa có phép nên là 0. */
+/** Số điền sẵn: theo gợi ý; chưa có ngày đóng BHXH thì chưa có phép nên là 0. */
 function defaultEntitledDays(candidate: LeaveCandidate): number {
   return candidate.suggestion?.days ?? 0
 }
@@ -150,7 +150,7 @@ export function AddLeaveRowDialog({
                   </p>
                 ) : selectedCandidate ? (
                   <p className="text-xs text-amber-600 dark:text-amber-400 pt-1">
-                    Chưa có ngày ký HĐ của {selectedCandidate.name} nên chưa có phép. Nhập ngày ký ở Danh sách nhân sự.
+                    Chưa có ngày đóng BHXH của {selectedCandidate.name} nên chưa có phép. Nhập ngày đóng BHXH ở Danh sách nhân sự.
                   </p>
                 ) : null}
               </div>

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, FileClock, Loader2, UserRound } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, Loader2, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -19,6 +19,12 @@ import {
   useLeaveNotifications,
   useMarkLeaveResultsSeen,
 } from '@/features/leave-requests/use-leave-requests'
+import type { OvertimeNotifications } from '@/features/overtime-approvals/overtime-approvals.types'
+import {
+  OVERTIME_NOTIFICATIONS_KEY,
+  useMarkOvertimeResultsSeen,
+  useOvertimeNotifications,
+} from '@/features/overtime-approvals/use-overtime-approvals'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDateTime } from '@/lib/format'
 import { STAFF_ROLES } from '@/lib/user-display'
@@ -37,7 +43,7 @@ type AckScope = 'punch' | 'absence' | 'all'
 const readAckScope = (value: string | null): AckScope | null =>
   value === 'punch' || value === 'absence' || value === 'all' ? value : null
 /** Thao tác của chính chuông: không cần tự làm mới thêm lần nữa sau đó. */
-const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], 'leave-results-seen'])
+const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], 'leave-results-seen', 'overtime-results-seen'])
 
 /** "chưa check-in ca sáng" khi còn chấm bù được, "không check-out ca tối" khi đã hết giờ (giống nội dung thông báo đẩy). */
 function missedText(i: { kind: MissedKind; shift: AlertShift; open: boolean }) {
@@ -50,12 +56,15 @@ const NO_ACKED: { reminders: PendingReminder[]; alerts: PendingAlert[] } = { rem
 
 type LeaveReview = LeaveNotifications['toReview']['items'][number]
 type LeaveResult = LeaveNotifications['decided'][number]
+type OvertimeReview = OvertimeNotifications['toReview']['items'][number]
+type OvertimeResult = OvertimeNotifications['decided'][number]
 
 /**
  * Chuông thông báo ở góc trên, mọi vai trò. Số trên chuông là mọi việc đang chờ người dùng:
  * - Chấm công của bạn: chưa check-in / quên check-out (nhắc lại mỗi 5 phút tới khi bấm Đã nhận).
  * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, chưa bấm Đã xem.
  * - Đơn chờ bạn duyệt: hết khi duyệt hoặc từ chối đơn (người duyệt; thay huy hiệu cũ trên menu).
+ * - Tăng ca của bạn: kết quả duyệt tăng ca, chưa bấm Đã xem. Tăng ca chờ bạn duyệt: hết khi duyệt hoặc từ chối.
  * - Nhân sự thiếu chấm công: người mình quản lý (HR / admin: người chưa có quản lý), nhắc lại mỗi 10 phút.
  * Tự làm mới mỗi phút, khi có thông báo đẩy mới (service worker báo về) và sau mỗi thao tác thành công (vd vừa chấm công).
  */
@@ -67,6 +76,8 @@ export function NotificationBell({ className }: { className?: string }) {
   const { data: leave } = useLeaveNotifications()
   const ack = useAcknowledgeNotices()
   const seen = useMarkLeaveResultsSeen()
+  const { data: overtime } = useOvertimeNotifications()
+  const overtimeSeen = useMarkOvertimeResultsSeen()
   const [params, setParams] = useSearchParams()
   // Mở app từ thông báo đẩy (service worker tải lại trang với ?notifications=1): bật sẵn khung chuông thông báo.
   const [open, setOpen] = useState(() => params.has(OPEN_PARAM))
@@ -89,6 +100,7 @@ export function NotificationBell({ className }: { className?: string }) {
     const refresh = () => {
       void queryClient.invalidateQueries({ queryKey: PENDING_NOTICES_KEY })
       void queryClient.invalidateQueries({ queryKey: LEAVE_NOTIFICATIONS_KEY })
+      void queryClient.invalidateQueries({ queryKey: OVERTIME_NOTIFICATIONS_KEY })
     }
     const onMessage = (event: MessageEvent) => {
       if ((event.data as { type?: unknown } | null)?.type === 'vcb-notice') refresh()
@@ -133,11 +145,15 @@ export function NotificationBell({ className }: { className?: string }) {
   const results = leave?.decided ?? []
   const reviews = leave?.toReview.items ?? []
   const reviewTotal = leave?.toReview.total ?? 0
-  const ackable = reminders.length + alerts.length + results.length
-  const count = ackable + reviewTotal
+  const otResults = overtime?.decided ?? []
+  const otReviews = overtime?.toReview.items ?? []
+  const otReviewTotal = overtime?.toReview.total ?? 0
+  const ackable = reminders.length + alerts.length + results.length + otResults.length
+  const count = ackable + reviewTotal + otReviewTotal
   const busyIds = new Set([
     ...(ack.isPending ? [...(ack.variables?.reminderIds ?? []), ...(ack.variables?.alertIds ?? [])] : []),
     ...(seen.isPending ? (seen.variables ?? results.map((r) => r.id)) : []),
+    ...(overtimeSeen.isPending ? (overtimeSeen.variables ?? otResults.map((r) => r.id)) : []),
   ])
   const toasted = useRef(new Set<string>())
   useEffect(() => {
@@ -198,6 +214,30 @@ export function NotificationBell({ className }: { className?: string }) {
         }),
       )
     }
+    for (const r of overtime?.decided ?? []) {
+      const approved = r.status === 'approved'
+      once(`ot-result:${r.id}`, () =>
+        (approved ? toast.success : toast.error)(`Tăng ca ${r.summary.replace(/^tăng ca /, '')} ${approved ? 'đã được duyệt' : 'bị từ chối'}`, {
+          id: `ot-result:${r.id}`,
+          description: [r.reviewer, !approved && r.reviewNote ? `Lý do: ${r.reviewNote}` : null].filter(Boolean).join(' · ') || undefined,
+          duration: 8000,
+          action: {
+            label: 'Đã xem',
+            onClick: () => overtimeSeen.mutate([r.id], { onError: (err) => toast.error(getApiErrorMessage(err)) }),
+          },
+        }),
+      )
+    }
+    for (const r of overtime?.toReview.items ?? []) {
+      once(`ot-review:${r.id}`, () =>
+        toast.info(`${r.requester} gửi duyệt ${r.summary}`, {
+          id: `ot-review:${r.id}`,
+          description: `Gửi lúc ${formatDateTime(r.createdAt)}`,
+          duration: 8000,
+          action: { label: 'Duyệt', onClick: () => navigate(r.link) },
+        }),
+      )
+    }
     for (const a of punch?.alerts ?? []) {
       once(`alert:${a.id}`, () =>
         toast.warning(`${a.person.name} ${missedText(a)}`, {
@@ -217,11 +257,12 @@ export function NotificationBell({ className }: { className?: string }) {
         toast.dismiss(id)
       }
     }
-  }, [punch, leave, pathname, navigate, ack, seen])
+  }, [punch, leave, overtime, pathname, navigate, ack, seen, overtimeSeen])
 
   const onError = (err: unknown) => toast.error(getApiErrorMessage(err))
   const acknowledge = (input: { reminderIds?: string[]; alertIds?: string[] }) => ack.mutate(input, { onError })
   const markSeen = (ids?: string[]) => seen.mutate(ids, { onError })
+  const markOvertimeSeen = (ids?: string[]) => overtimeSeen.mutate(ids, { onError })
   const close = () => changeOpen(false)
   function changeOpen(next: boolean) {
     setOpen(next)
@@ -258,12 +299,13 @@ export function NotificationBell({ className }: { className?: string }) {
               variant="ghost"
               size="sm"
               className="text-primary pointer-coarse:h-11"
-              disabled={ack.isPending || seen.isPending}
+              disabled={ack.isPending || seen.isPending || overtimeSeen.isPending}
               onClick={() => {
                 if (reminders.length || alerts.length) {
                   acknowledge({ reminderIds: reminders.map((r) => r.id), alertIds: alerts.map((a) => a.id) })
                 }
                 if (results.length) markSeen()
+                if (otResults.length) markOvertimeSeen()
               }}
             >
               <Check data-icon="inline-start" />
@@ -305,6 +347,27 @@ export function NotificationBell({ className }: { className?: string }) {
                     <li className="px-4 py-3 text-sm">
                       <Link to="/leave-requests?status=pending" onClick={close} className="font-medium text-primary hover:underline">
                         Xem cả {reviewTotal} đơn chờ duyệt
+                      </Link>
+                    </li>
+                  )}
+                </Section>
+              )}
+              {otResults.length > 0 && (
+                <Section title="Tăng ca của bạn">
+                  {otResults.map((r) => (
+                    <OvertimeResultRow key={r.id} item={r} busy={busyIds.has(r.id)} onSeen={() => markOvertimeSeen([r.id])} />
+                  ))}
+                </Section>
+              )}
+              {otReviewTotal > 0 && (
+                <Section title="Tăng ca chờ bạn duyệt" hint="Hết khi bạn duyệt hoặc từ chối.">
+                  {otReviews.map((r) => (
+                    <OvertimeReviewRow key={r.id} item={r} onNavigate={close} />
+                  ))}
+                  {otReviewTotal > otReviews.length && (
+                    <li className="px-4 py-3 text-sm">
+                      <Link to="/overtime-approvals?status=pending" onClick={close} className="font-medium text-primary hover:underline">
+                        Xem cả {otReviewTotal} ngày tăng ca chờ duyệt
                       </Link>
                     </li>
                   )}
@@ -405,6 +468,47 @@ function ReviewRow({ item, onNavigate }: { item: LeaveReview; onNavigate: () => 
       title={
         <>
           <span className="font-medium">{item.requester}</span> xin {item.summary}
+        </>
+      }
+      meta={`Gửi lúc ${formatDateTime(item.createdAt)}`}
+      action={
+        <Button asChild variant="outline" size="sm" className="shrink-0 pointer-coarse:h-11">
+          <Link to={item.link} onClick={onNavigate}>
+            Duyệt
+          </Link>
+        </Button>
+      }
+    />
+  )
+}
+
+function OvertimeResultRow({ item, busy, onSeen }: { item: OvertimeResult; busy: boolean; onSeen: () => void }) {
+  const approved = item.status === 'approved'
+  return (
+    <Row
+      tone={approved ? 'success' : 'danger'}
+      icon={approved ? <CircleCheck className="size-4" /> : <CircleX className="size-4" />}
+      title={
+        <>
+          Tăng ca {item.summary.replace(/^tăng ca /, '')}{' '}
+          <span className="font-medium">{approved ? 'đã được duyệt' : 'bị từ chối, không tính tăng ca'}</span>
+        </>
+      }
+      meta={`${item.reviewer ? `${item.reviewer} · ` : ''}${formatDateTime(item.reviewedAt)}`}
+      extra={!approved && item.reviewNote ? <p className="text-xs">Lý do: {item.reviewNote}</p> : null}
+      action={<AckButton label="Đã xem" busy={busy} onClick={onSeen} />}
+    />
+  )
+}
+
+function OvertimeReviewRow({ item, onNavigate }: { item: OvertimeReview; onNavigate: () => void }) {
+  return (
+    <Row
+      tone="info"
+      icon={<ClockPlus className="size-4" />}
+      title={
+        <>
+          <span className="font-medium">{item.requester}</span> gửi duyệt {item.summary}
         </>
       }
       meta={`Gửi lúc ${formatDateTime(item.createdAt)}`}

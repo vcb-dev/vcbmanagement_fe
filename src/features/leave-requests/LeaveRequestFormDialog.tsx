@@ -16,7 +16,8 @@ import { todayYmd } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import { AttachmentDropzone } from './AttachmentDropzone'
-import { LATE_EXCUSE_MINUTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
+import { LateQuotaCard } from './LateQuotaCard'
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
 import type { LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
 import { useApprovers, useCreateLeaveRequest, useLeaveRequestOptions } from './use-leave-requests'
 
@@ -430,14 +431,9 @@ export function LeaveRequestFormDialog({
                   />
                 </div>
                 {type === 'late_arrival' && (
-                  <p className="flex gap-1.5 rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                    <Info className="mt-px size-3.5 shrink-0" />
-                    <span>
-                      Mỗi tháng bạn có {LATE_EXCUSE_MINUTES} phút đi muộn có phép. Đơn được duyệt thì số phút muộn của ca đó
-                      được trừ vào quỹ này và không tính là đi muộn; dùng hết {LATE_EXCUSE_MINUTES} phút thì đi muộn có đơn
-                      vẫn tính như bình thường.
-                    </span>
-                  </p>
+                  <div className="pt-1.5">
+                    <LateQuotaCard date={startDate} requested={excuseMinutes} />
+                  </div>
                 )}
               </section>
             )}

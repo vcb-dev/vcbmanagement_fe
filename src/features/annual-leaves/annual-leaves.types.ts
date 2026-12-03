@@ -8,9 +8,9 @@ export interface LeaveSuggestion {
 export interface AnnualLeaveRow {
   id: string
   year: number
-  /** Phép cả năm: tự tính theo ngày ký HĐ hoặc sửa tay. */
+  /** Phép cả năm: tự tính theo ngày đóng BHXH hoặc sửa tay. */
   entitledDays: number
-  /** Số tháng đã tích phép tới tháng hiện tại: mỗi tháng đã hết, từ tháng bắt đầu tính phép, được 1 ngày. */
+  /** Số tháng đã tích phép tới tháng hiện tại: mỗi tháng, từ tháng bắt đầu tính phép, được 1 ngày ngay khi tháng bắt đầu. */
   accruedMonths: number
   /** Phép có đến nay = min(cả năm, số tháng đã tích). */
   accruedDays: number

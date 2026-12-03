@@ -4,6 +4,7 @@ import { API_BASE_URL, apiClient, getApiErrorMessage } from '@/lib/api-client'
 import type {
   ApproverOption,
   CreateLeaveRequestInput,
+  LateQuota,
   LeaveNotifications,
   LeaveRequestDetail,
   LeaveRequestListParams,
@@ -98,6 +99,16 @@ export function useLeavePendingCount(enabled: boolean) {
       return res.data.data
     },
     enabled,
+    staleTime: 30_000,
+  })
+}
+
+/** Quỹ phút đi muộn có phép còn lại của chính mình trong tháng "YYYY-MM". Gửi đơn xong thì tự tải lại (cùng KEY). */
+export function useLateQuota(month: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, 'late-quota', month],
+    queryFn: async () => (await apiClient.get<{ data: LateQuota }>(`/leave-requests/late-quota?month=${month}`)).data.data,
+    enabled: enabled && /^\d{4}-(0[1-9]|1[0-2])$/.test(month),
     staleTime: 30_000,
   })
 }
