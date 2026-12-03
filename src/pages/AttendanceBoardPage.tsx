@@ -113,14 +113,19 @@ export function AttendanceBoardPage() {
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim())
-    return rows.filter((row) => {
+    const matched = rows.filter((row) => {
       const matchesText = !q || normalizeSearch(`${displayName(row.user)} ${row.user.email}`).includes(q)
       const matchesDepartment =
         department === ALL || (department === UNASSIGNED ? !row.department : row.department?.id === department)
       const matchesEmployment = employment === ALL || row.employmentType === employment
       return matchesText && matchesDepartment && matchesEmployment
     })
-  }, [rows, query, department, employment])
+    // Người có dữ liệu trong những ngày đang xem (điện thoại: ngày đang chọn) lên trên, người trống xuống dưới;
+    // trong mỗi nhóm giữ thứ tự tên của máy chủ (sort ổn định).
+    const visible = new Set(phoneDayView ? [activeDay] : days)
+    const hasData = new Map(matched.map((row) => [row.user.id, row.days.some((d) => visible.has(d.date))]))
+    return matched.sort((a, b) => Number(hasData.get(b.user.id)) - Number(hasData.get(a.user.id)))
+  }, [rows, query, department, employment, phoneDayView, activeDay, days])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
