@@ -139,6 +139,8 @@ export interface MyTimesheet {
   }
   /** Từng ngày có chấm công trong tháng, mới nhất trước. */
   records: DayRecord[]
+  /** Ngày có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công. Máy chủ bản cũ không có. */
+  offsiteDays?: { date: string; from: string }[]
   fullTime: FullTimeSummary | null
   partTime: PartTimeSummary | null
   leave: LeaveSummary | null

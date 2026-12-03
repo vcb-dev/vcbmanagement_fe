@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { AttachmentDropzone } from './AttachmentDropzone'
 import { LATE_EXCUSE_MINUTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
 import type { LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
-import { useApprovers, useCreateLeaveRequest } from './use-leave-requests'
+import { useApprovers, useCreateLeaveRequest, useLeaveRequestOptions } from './use-leave-requests'
 
 const LAST_APPROVER_KEY = 'vcb.leave-requests.approver'
 /** Ô chọn người duyệt đang tạm ẩn (bật lại ở lib/features.ts). */
@@ -139,6 +139,8 @@ export function LeaveRequestFormDialog({
   const { data: today } = useAttendanceToday()
   const { data: approvers = [], isLoading: approversLoading } = useApprovers(open && PICK_APPROVER)
   const create = useCreateLeaveRequest()
+  const { data: options } = useLeaveRequestOptions(open)
+  const offsiteAllowed = options?.offsiteAllowed ?? true
 
   const schedule = today?.schedule
   const isPartTime = me?.employmentType === 'part_time'
@@ -274,16 +276,18 @@ export function LeaveRequestFormDialog({
                 {TYPE_ORDER.map((t) => {
                   const meta = TYPE_META[t]
                   const checked = type === t
+                  const disabled = t === 'offsite' && !offsiteAllowed
                   return (
                     <button
                       key={t}
                       type="button"
                       role="radio"
                       aria-checked={checked}
+                      disabled={disabled}
                       onClick={() => changeType(t)}
                       className={cn(
                         'flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors',
-                        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
                         checked ? 'border-primary bg-primary/5 ring-1 ring-primary dark:bg-primary/10' : 'hover:bg-muted/50',
                       )}
                     >
@@ -292,7 +296,9 @@ export function LeaveRequestFormDialog({
                       </span>
                       <span className="min-w-0">
                         <span className="block text-sm leading-tight font-medium">{meta.label}</span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{meta.hint}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                          {disabled ? 'Kinh doanh không làm việc ngoài văn phòng' : meta.hint}
+                        </span>
                       </span>
                     </button>
                   )
@@ -438,6 +444,13 @@ export function LeaveRequestFormDialog({
                   columns={1}
                   options={(Object.keys(OFFSITE_LABEL) as OffsiteWorkKind[]).map((k) => ({ value: k, title: OFFSITE_LABEL[k] }))}
                 />
+                <p className="flex gap-1.5 rounded-md bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                  <Info className="mt-px size-3.5 shrink-0" />
+                  <span>
+                    Đơn được duyệt thì từ {startTime || 'giờ trên đơn'} đến hết ngày được tính công, không cần check-in / check-out.
+                    Các lượt chấm trước giờ đó vẫn chấm như bình thường.
+                  </span>
+                </p>
               </section>
             )}
 

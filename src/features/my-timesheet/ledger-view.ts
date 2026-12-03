@@ -65,6 +65,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
     if (day.noLunch && s.key === 'morning' && which === 1) {
       return { ...EMPTY, caption: 'không chấm trưa', short: 'không chấm trưa' }
     }
+    if (s.offsiteSlots?.[which]) return { time: 'Ngoài VP', state: 'normal', caption: 'theo đơn', tone: 'info', short: 'ngoài VP' }
     if (which === 1 && s.inProgress) return { ...EMPTY, caption: 'đang trong ca', tone: 'live', short: 'đang làm' }
     const closed = which === 0 ? s.inClosed : s.outClosed
     if (closed || (closed === undefined && s.missing)) {
@@ -102,6 +103,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
 /** Ca không có giờ vào, ra cụ thể (part-time làm online, hoặc giờ quản lý bổ sung): gộp hai ô thành một. */
 export function mergedShift(s: LedgerShift): { text: string; caption: string | null; tone: Tone } | null {
   if (s.mode === 'online') return { text: 'Online', caption: s.workedMinutes ? formatDuration(s.workedMinutes) : null, tone: 'info' }
+  if (s.mode === 'offsite' && !s.missing) return { text: 'Ngoài VP', caption: 'theo đơn', tone: 'info' }
   if (s.mode !== 'none' && !s.inAt && !s.outAt && s.workedMinutes) {
     return { text: 'Bổ sung', caption: formatDuration(s.workedMinutes), tone: 'info' }
   }
@@ -127,6 +129,7 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   const early = sum(day.shifts, (s) => s.earlyMinutes)
   if (early > 0) return { text: `Về sớm ${formatDuration(early)}`, tone: 'warn' }
 
+  if (day.offsiteFrom) return { text: `Ngoài VP từ ${day.offsiteFrom}`, tone: 'info' }
   if (day.kind === 'live') return { text: 'Đang làm', tone: 'live' }
   if (day.kind === 'absent') {
     if (day.isToday) return { text: 'Chưa chấm công', tone: 'muted' }

@@ -113,7 +113,7 @@ export function MyTimesheetPage() {
     const dates = ledgerDates(month, today)
     return isPartTime
       ? partTimeLedger(dates, ptDaysMap, records, data.schedule, today)
-      : fullTimeLedger(dates, records, data.fullTime?.overtimeDays ?? [], data.schedule, today, dayOff)
+      : fullTimeLedger(dates, records, data.fullTime?.overtimeDays ?? [], data.schedule, today, dayOff, data.offsiteDays)
   }, [data, isPartTime, month, today, ptDaysMap, records, dayOff])
 
   function changeMonth(next: string) {

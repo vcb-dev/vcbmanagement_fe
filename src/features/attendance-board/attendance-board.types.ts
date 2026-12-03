@@ -32,6 +32,11 @@ export interface BoardDay {
   workdays: number
   /** Quản lý đã bổ sung hoặc sửa giờ. */
   adjusted: boolean
+  /**
+   * Có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công, không cần chấm.
+   * `slots`: 6 lượt (vào / ra sáng, chiều, tối) được đơn phủ. Máy chủ bản cũ không có.
+   */
+  offsite?: { from: string; slots: boolean[] }
 }
 
 export interface BoardPerson {
@@ -95,6 +100,11 @@ export function slotDeviationOf(day: BoardDay | undefined, slot: number): number
   return (slot < 4 ? day.deviations[slot] : day.evening?.deviations[slot - 4]) ?? 0
 }
 
+/** Lượt này được đơn làm việc ngoài văn phòng phủ (không cần chấm). */
+export function slotOffsiteOf(day: BoardDay | undefined, slot: number): boolean {
+  return !!day?.offsite?.slots[slot]
+}
+
 export function slotAdjustedOf(day: BoardDay | undefined, slot: number): boolean {
   if (!day) return false
   return !!(slot < 4 ? day.adjustedSlots[slot] : day.evening?.adjustedSlots[slot - 4])
@@ -117,7 +127,7 @@ export function missingSlots(day: BoardDay, today: string): boolean[] {
   if (!day.missingCount) return SLOT_PARTNER.map(() => false)
   const live = day.date === today
   return SLOT_PARTNER.map((partner, i) => {
-    if (slotTimeOf(day, i) !== null || slotTimeOf(day, partner) === null) return false
+    if (slotTimeOf(day, i) !== null || slotTimeOf(day, partner) === null || slotOffsiteOf(day, i)) return false
     if (!live || i % 2 === 0) return true
     return SLOT_PARTNER.some((_, later) => later > i && slotTimeOf(day, later) !== null)
   })

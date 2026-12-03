@@ -102,6 +102,22 @@ export function useLeavePendingCount(enabled: boolean) {
   })
 }
 
+/** Hình thức người dùng được gửi (Kinh doanh không gửi đơn làm việc ngoài văn phòng). Máy chủ bản cũ thì coi như được hết. */
+export function useLeaveRequestOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, 'options'],
+    queryFn: async () => {
+      try {
+        return (await apiClient.get<{ data: { offsiteAllowed: boolean } }>('/leave-requests/options')).data.data
+      } catch {
+        return { offsiteAllowed: true }
+      }
+    },
+    enabled,
+    staleTime: 5 * 60_000,
+  })
+}
+
 export function useApprovers(enabled: boolean) {
   return useQuery({
     queryKey: [...KEY, 'approvers'],
