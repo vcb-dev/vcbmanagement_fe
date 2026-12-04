@@ -56,36 +56,47 @@ function ProfileLine({ data }: { data: MyTimesheet }) {
     EMPLOYMENT_LABEL[profile.employmentType],
     profile.contractStartDate && `Đóng BHXH ${formatDate(profile.contractStartDate)}`,
   ].filter(Boolean)
-  const otherShifts = [
+  const shifts = [
+    `Sáng ${schedule.morningStart}–${schedule.morningEnd}`,
     `Chiều ${schedule.afternoonStart}–${schedule.afternoonEnd}`,
     schedule.evening && `Tối ${schedule.evening.start}–${schedule.evening.end}`,
-  ].filter(Boolean)
+  ].filter(Boolean) as string[]
+  const countedShifts = [
+    `Sáng ${addHHMM(schedule.morningStart, 15)}–${addHHMM(schedule.morningEnd, 15)}`,
+    `Chiều ${addHHMM(schedule.afternoonStart, 15)}–${addHHMM(schedule.afternoonEnd, 15)}`,
+    schedule.evening && `Tối ${addHHMM(schedule.evening.start, 15)}–${addHHMM(schedule.evening.end, 15)}`,
+  ].filter(Boolean) as string[]
 
   return (
     <div className="space-y-1.5 text-sm text-muted-foreground">
       <p className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
         <span>{facts.join(' · ')}</span>
-        {!isLive && (
-          <span className="whitespace-nowrap">
-            Sáng {schedule.morningStart}–{schedule.morningEnd}
-          </span>
-        )}
-        {otherShifts.map((s) => (
-          <span key={s} className="whitespace-nowrap">
-            {s}
-          </span>
-        ))}
+        {!isLive &&
+          shifts.map((s) => (
+            <span key={s} className="whitespace-nowrap">
+              {s}
+            </span>
+          ))}
       </p>
       {isLive && (
-        <p className="tabular-nums">
-          <span className="whitespace-nowrap">
-            Giờ tính công: {addHHMM(schedule.morningStart, 15)}–{addHHMM(schedule.morningEnd, 15)}
-          </span>
-          <span className="mx-2 text-muted-foreground/40">·</span>
-          <span className="whitespace-nowrap">
-            Giờ làm việc: {schedule.morningStart}–{schedule.morningEnd}
-          </span>
-        </p>
+        <div className="space-y-0.5 tabular-nums">
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+            <span>Giờ tính công:</span>
+            {countedShifts.map((s) => (
+              <span key={s} className="whitespace-nowrap">
+                {s}
+              </span>
+            ))}
+          </p>
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+            <span>Giờ làm việc:</span>
+            {shifts.map((s) => (
+              <span key={s} className="whitespace-nowrap">
+                {s}
+              </span>
+            ))}
+          </p>
+        </div>
       )}
       {!profile.department && (
         <Badge variant="secondary" className="h-auto min-h-5 shrink bg-amber-500/10 text-left whitespace-normal text-amber-800 dark:text-amber-300">

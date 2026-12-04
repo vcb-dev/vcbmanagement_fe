@@ -242,7 +242,10 @@ export function ClockCard({ className }: { className?: string }) {
               hint={!pickOpen ? 'Từ 13:00' : undefined}
               done={afternoonDone}
               title="Ca chiều"
-              time={`${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`}
+              lines={[
+                `Giờ tính công: ${addMinutes(data.schedule.afternoonStart, 15)}–${addMinutes(data.schedule.afternoonEnd, 15)}`,
+                `Giờ làm việc: ${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`,
+              ]}
               onClick={() => setPickedShift('afternoon')}
             />
             <ShiftPick
@@ -251,7 +254,14 @@ export function ClockCard({ className }: { className?: string }) {
               hint={!pickOpen ? 'Từ 13:00' : undefined}
               done={eveningDone}
               title="Ca tối"
-              time={data.schedule.evening ? `${data.schedule.evening.start}–${data.schedule.evening.end}` : ''}
+              lines={
+                data.schedule.evening
+                  ? [
+                      `Giờ tính công: ${addMinutes(data.schedule.evening.start, 15)}–${addMinutes(data.schedule.evening.end, 15)}`,
+                      `Giờ làm việc: ${data.schedule.evening.start}–${data.schedule.evening.end}`,
+                    ]
+                  : undefined
+              }
               onClick={() => setPickedShift('evening')}
             />
           </div>
@@ -651,7 +661,7 @@ function ShiftPick({
       </span>
       {lines ? (
         lines.map((line) => (
-          <span key={line} className="text-[11px] leading-tight text-muted-foreground">
+          <span key={line} className={cn('text-[11px] leading-tight tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>
             {line}
           </span>
         ))
