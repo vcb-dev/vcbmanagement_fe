@@ -221,6 +221,7 @@ export function ClockCard({ className }: { className?: string }) {
             <ShiftPick
               active={!pickOpen}
               disabled={pickOpen}
+              hint={pickOpen ? 'Đã qua' : undefined}
               done={!!record?.morning?.inAt && !!record?.morning?.outAt}
               title="Ca sáng"
               time={`${data.schedule.morningStart}–${data.schedule.morningEnd}`}
@@ -228,6 +229,7 @@ export function ClockCard({ className }: { className?: string }) {
             <ShiftPick
               active={pickOpen && pickedShift === 'afternoon'}
               disabled={!pickOpen}
+              hint={!pickOpen ? 'Từ 13:00' : undefined}
               done={afternoonDone}
               title="Ca chiều"
               time={`${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`}
@@ -236,6 +238,7 @@ export function ClockCard({ className }: { className?: string }) {
             <ShiftPick
               active={pickOpen && pickedShift === 'evening'}
               disabled={!pickOpen}
+              hint={!pickOpen ? 'Từ 13:00' : undefined}
               done={eveningDone}
               title="Ca tối"
               time={data.schedule.evening ? `${data.schedule.evening.start}–${data.schedule.evening.end}` : ''}
@@ -608,6 +611,7 @@ function ShiftPick({
   active,
   done,
   disabled = false,
+  hint,
   title,
   time,
   onClick,
@@ -615,31 +619,43 @@ function ShiftPick({
   active: boolean
   done: boolean
   disabled?: boolean
+  hint?: string
   title: string
   time: string
   onClick?: () => void
 }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'flex min-h-14 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left',
-        active
-          ? 'border-primary bg-primary/10 text-primary shadow-sm'
-          : 'border-border bg-background text-foreground hover:bg-muted/40',
-        disabled && 'cursor-not-allowed opacity-45 hover:bg-background',
-      )}
-    >
+  const mark = done ? 'Đã xong' : disabled ? hint : null
+  const body = (
+    <>
       <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold">
         {title}
-        {done && <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Đã xong</span>}
+        {mark && (
+          <span className={cn('text-[11px] font-medium', done ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
+            {mark}
+          </span>
+        )}
       </span>
       {time && (
         <span className={cn('text-xs tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>{time}</span>
       )}
+    </>
+  )
+  const className = cn(
+    'flex min-h-14 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left',
+    active
+      ? 'border-primary bg-primary/10 text-primary shadow-sm'
+      : 'border-border bg-background text-foreground',
+  )
+  if (disabled) {
+    return (
+      <div aria-disabled="true" className={cn(className, 'border-dashed bg-muted/40 text-muted-foreground')}>
+        {body}
+      </div>
+    )
+  }
+  return (
+    <button type="button" aria-pressed={active} onClick={onClick} className={cn(className, !active && 'hover:bg-muted/40')}>
+      {body}
     </button>
   )
 }

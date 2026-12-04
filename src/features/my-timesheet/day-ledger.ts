@@ -86,10 +86,19 @@ const CHECKOUT_GRACE = 30
 /**
  * Mốc này không còn chấm được. Ngày đã qua thì mọi mốc sáng/chiều đều đóng.
  * Hôm nay: vào sáng đóng từ 09:30, ra sáng từ 13:00, vào chiều từ 14:30.
- * Ra chiều: văn phòng và Kinh doanh còn đến hết ngày; Livestream đóng sau giờ ra 30 phút.
+ * Ra chiều: văn phòng và Kinh doanh còn đến hết ngày. Livestream giữ ca chiều và ca tối mở đến 23:59.
  * Kinh doanh: vào ca tối đóng từ 19:00. Ra ca tối hôm nay còn đến 23:59; sang ngày sau, có vào mà không ra thì là không check-out.
  */
-function punchClosed(key: WorkShift, which: 0 | 1, isToday: boolean, now: number | null, schedule: WorkSchedule): boolean {
+function punchClosed(
+  key: WorkShift,
+  which: 0 | 1,
+  isToday: boolean,
+  now: number | null,
+  schedule: WorkSchedule,
+  holdOpen = false,
+): boolean {
+  // Livestream: vào và ra ca chiều, ca tối còn chấm đến 23:59, kể cả ra ca chiều lúc 22:30.
+  if (holdOpen && (key === 'afternoon' || key === 'evening')) return !isToday
   if (key === 'evening') {
     const evening = schedule.evening
     if (!evening) return false
@@ -166,11 +175,12 @@ function fullTimeShift(
   nowMinutes: number | null,
   schedule: WorkSchedule,
   noLunch: boolean,
+  holdOpen = false,
 ): LedgerShift {
   const has = !!(shift.inAt || shift.outAt)
   const unpaired = isShiftMissing(key, record, live)
-  const inClosed = !shift.inAt && !(noLunch && key === 'afternoon') && (punchClosed(key, 0, live, nowMinutes, schedule) || !!shift.outAt)
-  const outClosed = !shift.outAt && !(noLunch && key === 'morning') && (punchClosed(key, 1, live, nowMinutes, schedule) || unpaired)
+  const inClosed = !shift.inAt && !(noLunch && key === 'afternoon') && (punchClosed(key, 0, live, nowMinutes, schedule, holdOpen) || !!shift.outAt)
+  const outClosed = !shift.outAt && !(noLunch && key === 'morning') && (punchClosed(key, 1, live, nowMinutes, schedule, holdOpen) || unpaired)
   const missing = unpaired || inClosed || outClosed
   return {
     key,
@@ -258,6 +268,7 @@ export function fullTimeLedger(
   today: string,
   calendar: DayOffCalendar = SUNDAYS_OFF,
   offsiteDays: readonly { date: string; from: string }[] = [],
+  holdOpen = false,
 ): LedgerDay[] {
   const offsiteOf = new Map(offsiteDays.map((d) => [d.date, d.from]))
   const overtime = new Map(overtimeDays.map((o) => [o.date, o.workdays]))
@@ -278,20 +289,20 @@ export function fullTimeLedger(
     const offsiteFrom = offsiteOf.get(date) ?? null
     const punched: LedgerShift[] = record
       ? [
-          fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, schedule, noLunch),
-          fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday, nowMinutes, schedule, noLunch),
+          fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, schedule, noLunch, holdOpen),
+          fullTimeShift('afternoon', record.afternoon, record, windows.afternoon, isToday, nowMinutes, schedule, noLunch, holdOpen),
           ...(eveningWindow
             ? [
                 record.evening
-                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday, nowMinutes, schedule, noLunch)
-                  : closeEmpty(emptyShift('evening', eveningWindow), live, nowMinutes, schedule),
+                  ? fullTimeShift('evening', record.evening, record, eveningWindow, isToday, nowMinutes, schedule, noLunch, holdOpen)
+                  : closeEmpty(emptyShift('evening', eveningWindow), live, nowMinutes, schedule, holdOpen),
               ]
             : []),
         ]
       : [
-          closeEmpty(emptyShift('morning', windows.morning), live, nowMinutes, schedule),
-          closeEmpty(emptyShift('afternoon', windows.afternoon), live, nowMinutes, schedule),
-          ...(windows.evening ? [closeEmpty(emptyShift('evening', windows.evening), live, nowMinutes, schedule)] : []),
+          closeEmpty(emptyShift('morning', windows.morning), live, nowMinutes, schedule, holdOpen),
+          closeEmpty(emptyShift('afternoon', windows.afternoon), live, nowMinutes, schedule, holdOpen),
+          ...(windows.evening ? [closeEmpty(emptyShift('evening', windows.evening), live, nowMinutes, schedule, holdOpen)] : []),
         ]
     const shifts = offsiteFrom === null ? punched : coverOffsite(punched, hhmm(offsiteFrom))
     const covered = shifts.filter((s) => s.mode === 'offsite').length
@@ -324,10 +335,16 @@ export function fullTimeLedger(
 }
 
 /** Hôm nay chưa có giờ mà đã hết cửa sổ thì đánh dấu thiếu, để ô hiện không check-in / không check-out. */
-function closeEmpty(shift: LedgerShift, live: boolean, nowMinutes: number | null, schedule: WorkSchedule): LedgerShift {
+function closeEmpty(
+  shift: LedgerShift,
+  live: boolean,
+  nowMinutes: number | null,
+  schedule: WorkSchedule,
+  holdOpen = false,
+): LedgerShift {
   if (!live) return shift
-  const inClosed = punchClosed(shift.key, 0, true, nowMinutes, schedule)
-  const outClosed = punchClosed(shift.key, 1, true, nowMinutes, schedule)
+  const inClosed = punchClosed(shift.key, 0, true, nowMinutes, schedule, holdOpen)
+  const outClosed = punchClosed(shift.key, 1, true, nowMinutes, schedule, holdOpen)
   if (!inClosed && !outClosed) return shift
   return { ...shift, inClosed, outClosed, missing: true }
 }
