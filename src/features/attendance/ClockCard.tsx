@@ -84,6 +84,7 @@ export function ClockCard({ className }: { className?: string }) {
   const record = data?.record ?? null
   const nextSlot = data?.nextSlot ?? null
   const nextSlotOpensAt = data?.nextSlotOpensAt ?? null
+  const canPickShift = !!data?.canPickShift
   const canManageWifi = isManagerRole(me?.role)
   const busy = punch.isPending || photoCheck.isPending || registerWifi.isPending || unregisterWifi.isPending
   const photoOk = !!photo && photoCheck.isSuccess
@@ -104,7 +105,43 @@ export function ClockCard({ className }: { className?: string }) {
 
   const overtime = record?.overtime ?? null
   const overtimeSlot: AttendanceSlot | null = !overtime?.inAt ? 'overtime_in' : !overtime.outAt ? 'overtime_out' : null
-  const punchSlot = mode === 'overtime' ? overtimeSlot : nextSlot
+
+  // Livestream: cho user tự chọn ca chiều hoặc ca tối. Mặc định ca đang còn dở, hoặc theo giờ hiện tại.
+  const afternoonInAt = record?.afternoon?.inAt
+  const afternoonOutAt = record?.afternoon?.outAt
+  const eveningInAt = record?.evening?.inAt ?? null
+  const eveningOutAt = record?.evening?.outAt ?? null
+  const afternoonOpen = !!afternoonInAt && !afternoonOutAt
+  const eveningOpen = !!eveningInAt && !eveningOutAt
+  const afternoonDone = !!afternoonInAt && !!afternoonOutAt
+  const eveningDone = !!eveningInAt && !!eveningOutAt
+  const defaultPick: 'afternoon' | 'evening' = afternoonOpen
+    ? 'afternoon'
+    : eveningOpen
+      ? 'evening'
+      : afternoonDone && !eveningDone
+        ? 'evening'
+        : eveningDone && !afternoonDone
+          ? 'afternoon'
+          : nowMinutes >= toMinutes('17:45')
+            ? 'evening'
+            : 'afternoon'
+  const [pickedShift, setPickedShift] = useState<'afternoon' | 'evening'>(defaultPick)
+  const activeShift = canPickShift ? pickedShift : null
+  const pickedSlot: AttendanceSlot | null = !canPickShift
+    ? nextSlot
+    : activeShift === 'afternoon'
+      ? afternoonOutAt
+        ? null
+        : afternoonInAt
+          ? 'afternoon_out'
+          : 'afternoon_in'
+      : eveningOutAt
+        ? null
+        : eveningInAt
+          ? 'evening_out'
+          : 'evening_in'
+  const punchSlot = mode === 'overtime' ? overtimeSlot : pickedSlot
   const needsOvertimeConfirm = punchSlot === 'overtime_out'
   // Tăng ca hôm nay đã gửi duyệt: hiện trạng thái duyệt sau khi check-out tăng ca.
   const approvals = useMyOvertimeApprovals(mode === 'overtime' && !!overtime?.outAt)
@@ -131,9 +168,9 @@ export function ClockCard({ className }: { className?: string }) {
     )
   }
 
-  const target = data && mode === 'shift' && nextSlot ? slotTime(data.schedule, nextSlot) : null
-  const lateNow = target && nextSlot && isInSlot(nextSlot) ? Math.max(0, nowMinutes - toMinutes(target)) : 0
-  const finished = mode === 'overtime' ? !overtimeSlot : !nextSlot
+  const target = data && mode === 'shift' && pickedSlot ? slotTime(data.schedule, pickedSlot) : null
+  const lateNow = target && pickedSlot && isInSlot(pickedSlot) ? Math.max(0, nowMinutes - toMinutes(target)) : 0
+  const finished = mode === 'overtime' ? !overtimeSlot : canPickShift ? afternoonDone && eveningDone : !nextSlot
   const blocked =
     isPending ||
     busy ||
@@ -148,13 +185,25 @@ export function ClockCard({ className }: { className?: string }) {
     <Card className={cn('relative w-full min-w-0 gap-0 p-0', className)}>
       <div className="flex min-w-0 flex-col gap-3 p-3 md:gap-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex rounded-full bg-muted p-1">
-            <ModeButton active={mode === 'shift'} onClick={() => setMode('shift')}>
-              Ca làm
-            </ModeButton>
-            <ModeButton active={mode === 'overtime'} onClick={() => setMode('overtime')}>
-              Tăng ca
-            </ModeButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-full bg-muted p-1">
+              <ModeButton active={mode === 'shift'} onClick={() => setMode('shift')}>
+                Ca làm
+              </ModeButton>
+              <ModeButton active={mode === 'overtime'} onClick={() => setMode('overtime')}>
+                Tăng ca
+              </ModeButton>
+            </div>
+            {canPickShift && mode === 'shift' && (
+              <div className="flex rounded-full bg-muted p-1">
+                <ModeButton active={pickedShift === 'afternoon'} onClick={() => setPickedShift('afternoon')}>
+                  Ca chiều
+                </ModeButton>
+                <ModeButton active={pickedShift === 'evening'} onClick={() => setPickedShift('evening')}>
+                  Ca tối
+                </ModeButton>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {verdict && (
@@ -232,9 +281,13 @@ export function ClockCard({ className }: { className?: string }) {
         )}
 
         <div className="order-2">
-        {data && mode === 'shift' && !nextSlot && nextSlotOpensAt ? (
+        {data && mode === 'shift' && !pickedSlot && !finished && canPickShift ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            Check-in ca {nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
+            Đã chấm xong ca {pickedShift === 'afternoon' ? 'chiều' : 'tối'}. Chuyển sang ca {pickedShift === 'afternoon' ? 'tối' : 'chiều'} để chấm tiếp.
+          </div>
+        ) : data && mode === 'shift' && !nextSlot && !canPickShift && nextSlotOpensAt ? (
+          <div className="rounded-xl border bg-muted/40 p-4 text-sm">
+            Check-in ca {nextSlotOpensAt === '06:00' ? 'sáng' : nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
           </div>
         ) : data && finished ? (
           <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm">
