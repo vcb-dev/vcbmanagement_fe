@@ -7,15 +7,17 @@ import { apiClient } from '@/lib/api-client'
 import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
 
-/** Phát hiện chớp mắt bằng cách so độ mở mắt theo thời gian (Laplacian variance vùng mắt từ AI).
- *  Chạy 2 request song song mỗi 120ms: blink thực tế 100–150ms nên nếu chờ response rồi mới sample
- *  tiếp thì khoảng cách thành 250-300ms (fetch + AI) và dễ bỏ sót cú chớp nhanh. */
-const BLINK_SAMPLE_MS = 120
-const BLINK_ALERT_AFTER_MS = 6000
-const BLINK_SAMPLE_WIDTH = 480
-const BLINK_SAMPLE_QUALITY = 0.5
-/** Tối đa 2 request đang bay cùng lúc — đủ bắt moment mắt đóng mà không spam server. */
-const BLINK_MAX_INFLIGHT = 2
+/** Phát hiện head motion (quay / nghiêng đầu nhẹ) để tự chụp — chống giơ ảnh / màn hình tĩnh.
+ *  AI trả vị trí mũi trong face box (nose_x/nose_y chuẩn hoá). Sample nhẹ mỗi 200ms. */
+const MOTION_SAMPLE_MS = 200
+const MOTION_ALERT_AFTER_MS = 6000
+const MOTION_SAMPLE_WIDTH = 480
+const MOTION_SAMPLE_QUALITY = 0.5
+/** Trong cửa sổ ~1.4s (7 sample) nếu mũi dịch ngang > 8% hoặc dọc > 6% face box → head motion rõ. */
+const MOTION_WINDOW = 7
+const MOTION_MIN_SAMPLES = 5
+const MOTION_DX_THRESHOLD = 0.08
+const MOTION_DY_THRESHOLD = 0.06
 
 /** Đủ nét để nhận mặt và nền văn phòng; ~300–600KB, dưới giới hạn 2MB của server. */
 const MAX_WIDTH = 1280
@@ -53,7 +55,7 @@ export function CameraCapture({
   const previewUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
   const mirrored = facing === 'user'
 
-  // Blink detection: hint "hãy chớp mắt" khi mở camera, auto capture khi phát hiện blink.
+  // Head-motion liveness: hint "quay nhẹ đầu" khi mở camera, auto capture khi phát hiện motion.
   const [blinkHint, setBlinkHint] = useState<'waiting' | 'hurry' | null>(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -77,16 +79,18 @@ export function CameraCapture({
     return () => document.removeEventListener('visibilitychange', replay)
   }, [state])
 
-  // Detect chớp mắt: mỗi BLINK_SAMPLE_MS gửi 1 frame nhỏ lên BE, track openness. Khi thấy pattern
-  // cao → thấp → cao thì tự capture ảnh chất lượng cao. Alert nếu quá BLINK_ALERT_AFTER_MS vẫn chưa thấy.
+  // Head-motion liveness: mỗi MOTION_SAMPLE_MS gửi 1 frame nhỏ lên BE lấy vị trí mũi trong face box.
+  // Track history; nếu trong MOTION_WINDOW sample mũi dịch ngang > MOTION_DX_THRESHOLD (hoặc dọc
+  // > MOTION_DY_THRESHOLD) → user có quay/nghiêng đầu → auto capture. Ảnh / màn hình tĩnh thì
+  // mũi đứng yên nên không trigger.
   useEffect(() => {
     if (state !== 'live' || previewUrl) {
       setBlinkHint(null)
       return
     }
     let cancelled = false
-    let inflight = 0
-    const history: number[] = []
+    let busy = false
+    const history: { x: number; y: number }[] = []
     const startedAt = Date.now()
     setBlinkHint('waiting')
 
@@ -105,62 +109,47 @@ export function CameraCapture({
       }
     }
 
-    const consider = async () => {
-      // Pattern blink: trong lịch sử gần đây có "khoảnh khắc đóng" (openness thấp bất thường)
-      // và sample mới nhất đã mở lại. Dùng drop/rise tuyệt đối thay vì ratio "max" vì baseline
-      // trôi theo khoảng cách & ánh sáng, chốt ratio cố định sẽ không trigger khi mặt xa cam.
-      if (history.length < 3) return
-      const recent = history.slice(-8)
-      const latest = recent[recent.length - 1]
-      // Tìm điểm thấp nhất KHÔNG PHẢI latest — đó là lúc mắt đóng.
-      const closedIdx = recent.slice(0, -1).reduce((best, v, i, arr) => (v < arr[best] ? i : best), 0)
-      const closed = recent[closedIdx]
-      // Baseline "mắt mở" = cao nhất TRƯỚC moment đóng.
-      const before = recent.slice(0, closedIdx + 1)
-      const openBefore = before.length ? Math.max(...before) : latest
-      const dropRatio = openBefore > 0 ? closed / openBefore : 1
-      const riseRatio = closed > 0 ? latest / closed : latest > 3 ? 2 : 1
-      const dropAbs = openBefore - closed
-      const riseAbs = latest - closed
-      // Trigger khi: có drop rõ (giảm > 35% HOẶC delta tuyệt đối > 4) rồi rise (tăng > 40% HOẶC > 3),
-      // baseline mắt mở không được quá nhỏ (nhiễu).
-      if (openBefore >= 5 && (dropRatio < 0.65 || dropAbs >= 4) && (riseRatio > 1.4 || riseAbs >= 3)) {
-        if (!cancelled) await capture()
-      }
-    }
-
     const tick = async () => {
-      if (cancelled) return
+      if (cancelled || busy) return
       const video = videoRef.current
-      if (!video || !video.videoWidth || inflight >= BLINK_MAX_INFLIGHT) return
-      inflight++
+      if (!video || !video.videoWidth) return
+      busy = true
       try {
-        const sample = await videoToJpeg(video, BLINK_SAMPLE_WIDTH, BLINK_SAMPLE_QUALITY)
+        const sample = await videoToJpeg(video, MOTION_SAMPLE_WIDTH, MOTION_SAMPLE_QUALITY)
         if (sample) {
           const form = new FormData()
           form.append('photo', sample, 'frame.jpg')
-          const res = await apiClient.post<{ data: { faces: number; openness: number | null } }>(
-            '/attendance/eye-state',
-            form,
-          )
-          const openness = res.data?.data?.openness
-          if (typeof openness === 'number' && !cancelled) {
-            history.push(openness)
-            if (history.length > 16) history.shift()
-            await consider()
+          const res = await apiClient.post<{
+            data: { faces: number; nose_x: number | null; nose_y: number | null }
+          }>('/attendance/eye-state', form)
+          const nx = res.data?.data?.nose_x
+          const ny = res.data?.data?.nose_y
+          if (typeof nx === 'number' && typeof ny === 'number' && !cancelled) {
+            history.push({ x: nx, y: ny })
+            if (history.length > MOTION_WINDOW) history.shift()
+            if (history.length >= MOTION_MIN_SAMPLES) {
+              const xs = history.map((p) => p.x)
+              const ys = history.map((p) => p.y)
+              const dx = Math.max(...xs) - Math.min(...xs)
+              const dy = Math.max(...ys) - Math.min(...ys)
+              if (dx > MOTION_DX_THRESHOLD || dy > MOTION_DY_THRESHOLD) {
+                if (!cancelled) await capture()
+                return
+              }
+            }
           }
         }
-        if (!cancelled && blinkHint === 'waiting' && Date.now() - startedAt > BLINK_ALERT_AFTER_MS) {
+        if (!cancelled && blinkHint === 'waiting' && Date.now() - startedAt > MOTION_ALERT_AFTER_MS) {
           setBlinkHint('hurry')
         }
       } catch {
         // bỏ qua lỗi lẻ (mất mạng, API chậm) — chu kỳ tới thử lại
       } finally {
-        inflight--
+        busy = false
       }
     }
 
-    const id = window.setInterval(tick, BLINK_SAMPLE_MS)
+    const id = window.setInterval(tick, MOTION_SAMPLE_MS)
     return () => {
       cancelled = true
       window.clearInterval(id)
@@ -283,7 +272,7 @@ export function CameraCapture({
                     )}
                   >
                     <Eye className="size-4 animate-pulse" />
-                    {blinkHint === 'hurry' ? 'Hãy chớp mắt rõ nhìn vào camera' : 'Chớp mắt để tự động chấm công'}
+                    {blinkHint === 'hurry' ? 'Hãy quay nhẹ đầu sang trái hoặc phải' : 'Quay nhẹ đầu để tự động chấm công'}
                   </div>
                 )}
                 <Button
