@@ -106,7 +106,7 @@ export function ClockCard({ className }: { className?: string }) {
   const overtime = record?.overtime ?? null
   const overtimeSlot: AttendanceSlot | null = !overtime?.inAt ? 'overtime_in' : !overtime.outAt ? 'overtime_out' : null
 
-  // Livestream: cho user tự chọn ca chiều hoặc ca tối. Mặc định ca đang còn dở, hoặc theo giờ hiện tại.
+  // Livestream: trước 13:00 (giờ VN) chỉ chấm ca sáng theo lượt hệ thống. Từ 13:00 mới chọn ca chiều hoặc ca tối.
   const afternoonInAt = record?.afternoon?.inAt
   const afternoonOutAt = record?.afternoon?.outAt
   const eveningInAt = record?.evening?.inAt ?? null
@@ -127,10 +127,10 @@ export function ClockCard({ className }: { className?: string }) {
             ? 'evening'
             : 'afternoon'
   const [pickedShift, setPickedShift] = useState<'afternoon' | 'evening'>(defaultPick)
-  const activeShift = canPickShift ? pickedShift : null
-  const pickedSlot: AttendanceSlot | null = !canPickShift
+  const pickOpen = canPickShift && nowMinutes >= 13 * 60
+  const pickedSlot: AttendanceSlot | null = !pickOpen
     ? nextSlot
-    : activeShift === 'afternoon'
+    : pickedShift === 'afternoon'
       ? afternoonOutAt
         ? null
         : afternoonInAt
@@ -170,7 +170,7 @@ export function ClockCard({ className }: { className?: string }) {
 
   const target = data && mode === 'shift' && pickedSlot ? slotTime(data.schedule, pickedSlot) : null
   const lateNow = target && pickedSlot && isInSlot(pickedSlot) ? Math.max(0, nowMinutes - toMinutes(target)) : 0
-  const finished = mode === 'overtime' ? !overtimeSlot : canPickShift ? afternoonDone && eveningDone : !nextSlot
+  const finished = mode === 'overtime' ? !overtimeSlot : pickOpen ? afternoonDone && eveningDone : !nextSlot
   const blocked =
     isPending ||
     busy ||
@@ -217,16 +217,25 @@ export function ClockCard({ className }: { className?: string }) {
           </div>
         </div>
         {canPickShift && mode === 'shift' && data && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <ShiftPick
-              active={pickedShift === 'afternoon'}
+              active={!pickOpen}
+              disabled={pickOpen}
+              done={!!record?.morning?.inAt && !!record?.morning?.outAt}
+              title="Ca sáng"
+              time={`${data.schedule.morningStart}–${data.schedule.morningEnd}`}
+            />
+            <ShiftPick
+              active={pickOpen && pickedShift === 'afternoon'}
+              disabled={!pickOpen}
               done={afternoonDone}
               title="Ca chiều"
               time={`${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`}
               onClick={() => setPickedShift('afternoon')}
             />
             <ShiftPick
-              active={pickedShift === 'evening'}
+              active={pickOpen && pickedShift === 'evening'}
+              disabled={!pickOpen}
               done={eveningDone}
               title="Ca tối"
               time={data.schedule.evening ? `${data.schedule.evening.start}–${data.schedule.evening.end}` : ''}
@@ -289,11 +298,11 @@ export function ClockCard({ className }: { className?: string }) {
         )}
 
         <div className="order-2">
-        {data && mode === 'shift' && !pickedSlot && !finished && canPickShift ? (
+        {data && mode === 'shift' && !pickedSlot && !finished && pickOpen ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
             Đã chấm xong ca {pickedShift === 'afternoon' ? 'chiều' : 'tối'}. Chuyển sang ca {pickedShift === 'afternoon' ? 'tối' : 'chiều'} để chấm tiếp.
           </div>
-        ) : data && mode === 'shift' && !nextSlot && !canPickShift && nextSlotOpensAt ? (
+        ) : data && mode === 'shift' && !nextSlot && !pickOpen && nextSlotOpensAt ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
             Check-in ca {nextSlotOpensAt === '06:00' ? 'sáng' : nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
           </div>
@@ -598,26 +607,30 @@ function OvertimeApprovalStatus({ approval }: { approval: OvertimeApproval }) {
 function ShiftPick({
   active,
   done,
+  disabled = false,
   title,
   time,
   onClick,
 }: {
   active: boolean
   done: boolean
+  disabled?: boolean
   title: string
   time: string
-  onClick: () => void
+  onClick?: () => void
 }) {
   return (
     <button
       type="button"
       aria-pressed={active}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
         'flex min-h-14 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left',
         active
           ? 'border-primary bg-primary/10 text-primary shadow-sm'
           : 'border-border bg-background text-foreground hover:bg-muted/40',
+        disabled && 'cursor-not-allowed opacity-45 hover:bg-background',
       )}
     >
       <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold">
