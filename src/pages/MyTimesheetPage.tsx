@@ -40,14 +40,14 @@ const BELOW_APP_HEADER = 'calc(3.5rem + env(safe-area-inset-top, 0px))'
  */
 const FILL_HEIGHT = `min(calc(100dvh - ${BELOW_APP_HEADER} - 3rem), 50rem)`
 
-/** Một dòng phụ về hồ sơ: bộ phận, loại nhân sự, ngày ký hợp đồng và giờ các ca. */
+/** Một dòng phụ về hồ sơ: bộ phận, loại nhân sự, ngày đóng BHXH và giờ các ca. */
 function ProfileLine({ data }: { data: MyTimesheet }) {
   const { profile, schedule } = data
   const isPartTime = profile.employmentType === 'part_time'
   const facts = [
     profile.department?.name,
     EMPLOYMENT_LABEL[profile.employmentType],
-    profile.contractStartDate && `Ký HĐ ${formatDate(profile.contractStartDate)}`,
+    profile.contractStartDate && `Đóng BHXH ${formatDate(profile.contractStartDate)}`,
   ].filter(Boolean)
   const shifts = [
     `Sáng ${schedule.morningStart}–${schedule.morningEnd}`,

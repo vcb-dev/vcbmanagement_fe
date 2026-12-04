@@ -1,15 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import {
-  CheckCircle2,
-  Clock,
-  MessageSquare,
-  Plus,
-  Search,
-} from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
 import { PageContainer } from '@/components/page-container'
 import { PageHeader } from '@/components/page-header'
 import { PaginationBar } from '@/components/pagination-bar'
-import { StatCard } from '@/components/stat-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -19,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMe } from '@/features/auth/use-auth'
 import { FeedbackDetailPanel } from '@/features/feedbacks/FeedbackDetailPanel'
@@ -33,8 +27,20 @@ import {
   useFeedbackCounts,
   useFeedbacks,
 } from '@/features/feedbacks/use-feedbacks'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { keepKeyboardClosedOnTouch } from '@/lib/touch'
 import { isManagerRole } from '@/lib/user-display'
+import { cn } from '@/lib/utils'
 
+/** Số feedback trên tab (như màn Duyệt đơn xin phép): còn feedback mới thì tô cam, các tab khác chữ nhạt. */
+const COUNT = 'rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums'
+const COUNT_TONE = 'bg-muted-foreground/10 text-muted-foreground'
+const OPEN_TONE = 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+
+/**
+ * Màn rộng: hai cột cao bằng vùng nhìn như màn Duyệt đơn xin phép, chỉ danh sách cuộn, chi tiết đứng yên bên phải
+ * (dài hơn màn hình thì cuộn riêng). Màn hẹp: chỉ có danh sách, bấm một feedback thì chi tiết mở trong sheet.
+ */
 export function FeedbacksPage() {
   const { data: me } = useMe()
   const isStaff = !!me && !isManagerRole(me.role)
@@ -48,7 +54,11 @@ export function FeedbacksPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
 
+  const wide = useMediaQuery('(min-width: 1024px)')
   const detailRef = useRef<HTMLDivElement | null>(null)
+  // Giữ feedback vừa xem trong sheet lúc sheet đang trượt ra, để nội dung không biến mất giữa chừng.
+  const [sheetId, setSheetId] = useState(selectedId)
+  if (selectedId !== null && selectedId !== sheetId) setSheetId(selectedId)
 
   // Debounce search query
   useEffect(() => {
@@ -70,7 +80,7 @@ export function FeedbacksPage() {
   }
 
   // Data fetching
-  const { data: counts, isLoading: countsLoading } = useFeedbackCounts()
+  const { data: counts } = useFeedbackCounts()
   const { data, isLoading } = useFeedbacks({
     status: statusTab === 'all' ? undefined : statusTab,
     sheetType: sheetType === 'all' ? undefined : sheetType,
@@ -88,13 +98,10 @@ export function FeedbacksPage() {
       ? selectedId
       : (items[0]?.id ?? null)
 
-  const handleSelect = (id: string) => {
-    setSelectedId(id)
-    // On small screens, scroll to detail panel
-    if (window.innerWidth < 1024 && detailRef.current) {
-      detailRef.current.scrollIntoView({ behavior: 'smooth' })
-    }
-  }
+  // Đổi feedback thì cột chi tiết (cuộn riêng khi dài hơn màn hình) về đầu, để thấy người gửi và nội dung mới.
+  useEffect(() => {
+    if (detailRef.current) detailRef.current.scrollTop = 0
+  }, [activeSelectedId])
 
   const handleDeleted = () => {
     setSelectedId(null)
@@ -122,45 +129,26 @@ export function FeedbacksPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          icon={MessageSquare}
-          label="Tổng feedback"
-          value={counts?.all ?? 0}
-          tone="indigo"
-          loading={countsLoading}
-        />
-        <StatCard
-          icon={Clock}
-          label="Mới"
-          value={counts?.open ?? 0}
-          hint="Chờ quản lý trả lời"
-          tone="amber"
-          loading={countsLoading}
-        />
-        <StatCard
-          icon={CheckCircle2}
-          label="Đã xử lý"
-          value={counts?.resolved ?? 0}
-          hint="Quản lý đã trả lời"
-          tone="emerald"
-          loading={countsLoading}
-        />
-      </div>
-
-      {/* Filters & Search Row */}
+      {/* Không có thẻ số riêng: số feedback từng trạng thái nằm ngay trên tab, để hai cột bên dưới vừa một màn hình. */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={statusTab} onValueChange={handleStatusChange} className="w-auto">
           <TabsList className="h-9">
-            <TabsTrigger value="all" className="text-xs">
-              Tất cả ({counts?.all ?? 0})
-            </TabsTrigger>
-            <TabsTrigger value="open" className="text-xs">
-              Mới ({counts?.open ?? 0})
-            </TabsTrigger>
-            <TabsTrigger value="resolved" className="text-xs">
-              Đã xử lý ({counts?.resolved ?? 0})
-            </TabsTrigger>
+            {(
+              [
+                ['all', 'Tất cả'],
+                ['open', 'Mới'],
+                ['resolved', 'Đã xử lý'],
+              ] as const
+            ).map(([value, label]) => (
+              <TabsTrigger key={value} value={value} className="gap-1.5 text-xs">
+                {label}
+                {counts && (
+                  <span className={cn(COUNT, value === 'open' && counts.open > 0 ? OPEN_TONE : COUNT_TONE)}>
+                    {counts[value].toLocaleString('vi-VN')}
+                  </span>
+                )}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
 
@@ -190,27 +178,42 @@ export function FeedbacksPage() {
         </div>
       </div>
 
-      {/* 2-Column Board */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        {/* Left Column: List + Pagination */}
-        <div className="flex flex-col gap-4">
-          <FeedbackListPanel
-            items={items}
-            selectedId={activeSelectedId}
-            onSelect={handleSelect}
-            isLoading={isLoading}
-          />
+      {/* Màn rộng: cao bằng vùng nhìn, danh sách và chi tiết cuộn riêng (cùng khung với màn Duyệt đơn xin phép). */}
+      <div className="grid grid-cols-1 gap-6 lg:h-[calc(100dvh-13rem)] lg:min-h-96 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <div className="min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+            <FeedbackListPanel
+              items={items}
+              selectedId={wide ? activeSelectedId : selectedId}
+              onSelect={setSelectedId}
+              isLoading={isLoading}
+            />
+          </div>
           {pageCount > 1 && (
-            <div className="flex justify-center pt-2">
+            <div className="flex shrink-0 justify-center">
               <PaginationBar page={page} pageCount={pageCount} onChange={setPage} />
             </div>
           )}
         </div>
 
-        {/* Right Column: Detail Panel */}
-        <div ref={detailRef} className="scroll-mt-6">
-          <FeedbackDetailPanel id={activeSelectedId} onDeleted={handleDeleted} />
-        </div>
+        {wide ? (
+          <div ref={detailRef} className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl">
+            <FeedbackDetailPanel id={activeSelectedId} onDeleted={handleDeleted} />
+          </div>
+        ) : (
+          <Sheet open={selectedId !== null} onOpenChange={(open) => !open && setSelectedId(null)}>
+            <SheetContent
+              className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+              onOpenAutoFocus={keepKeyboardClosedOnTouch}
+            >
+              <SheetTitle className="sr-only">Chi tiết feedback</SheetTitle>
+              <SheetDescription className="sr-only">Nội dung feedback, bản chốt công liên quan và các trả lời.</SheetDescription>
+              <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain p-3 pt-12">
+                {sheetId && <FeedbackDetailPanel id={sheetId} onDeleted={handleDeleted} />}
+              </div>
+            </SheetContent>
+          </Sheet>
+        )}
       </div>
 
       <FeedbackFormDialog

@@ -47,7 +47,7 @@ function usedPercent(row: AnnualLeaveRow): number {
   return row.accruedDays > 0 ? Math.min(100, Math.round((row.usedDays / row.accruedDays) * 100)) : 0
 }
 
-/** Ô một tháng: đậm dần theo số ngày nghỉ, sọc chéo trước tháng ký HĐ, viền tháng hiện tại, khoá góc khi tháng đã khoá. */
+/** Ô một tháng: đậm dần theo số ngày nghỉ, sọc chéo trước tháng đóng BHXH, viền tháng hiện tại, khoá góc khi tháng đã khoá. */
 // Nhận thêm props của div (ref, handler di chuột) vì bảng đặt ô này trong TooltipTrigger asChild.
 function MonthBox({
   row,
@@ -89,7 +89,8 @@ function monthTooltip(row: AnnualLeaveRow, month: number, year: number): string 
   const days = row.months[month - 1]
   if (month < row.startMonth) {
     const contract = contractLabel(row)
-    return contract ? `Chưa tính phép · ký HĐ ${contract}` : 'Chưa ký HĐ, chưa có phép'
+    if (contract && row.startMonthOverride !== null) return `Chưa tính phép · tính phép từ tháng ${row.startMonth}`
+    return contract ? `Chưa tính phép · đóng BHXH ${contract}` : 'Chưa đóng BHXH, chưa có phép'
   }
   return days > 0 ? `Tháng ${month}/${year} · Nghỉ ${formatDays(days)} ngày` : 'Không nghỉ'
 }
@@ -130,15 +131,15 @@ function NameBadges({ row }: { row: AnnualLeaveRow }) {
   )
 }
 
-/** Dòng phụ dưới tên: ngày ký HĐ (hoặc cảnh báo chưa có) · bộ phận. */
+/** Dòng phụ dưới tên: ngày đóng BHXH (hoặc cảnh báo chưa có) · bộ phận. */
 function ContractLine({ row }: { row: AnnualLeaveRow }) {
   const contract = contractLabel(row)
   return (
     <div className="text-xs">
       {contract ? (
-        <span className="text-muted-foreground">Ký HĐ {contract}</span>
+        <span className="text-muted-foreground">Đóng BHXH {contract}</span>
       ) : (
-        <span className="font-medium text-amber-700 dark:text-amber-400">Chưa có ngày ký HĐ</span>
+        <span className="font-medium text-amber-700 dark:text-amber-400">Chưa có ngày đóng BHXH</span>
       )}
       {row.user.departmentName && <span className="text-muted-foreground"> · {row.user.departmentName}</span>}
     </div>

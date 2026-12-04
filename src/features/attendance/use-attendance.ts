@@ -152,14 +152,18 @@ export function usePunch() {
       photo,
       note,
       location,
+      overtimeConfirmed,
     }: {
       slot: AttendanceSlot
       photo: Blob
       note?: string
       location?: GeoReading
+      /** Check-out tăng ca: đã tích xác nhận giờ tăng ca chính xác (BE bắt buộc). */
+      overtimeConfirmed?: boolean
     }) => {
       const form = new FormData()
       form.append('slot', slot)
+      if (overtimeConfirmed) form.append('overtimeConfirmed', 'true')
       if (location) {
         form.append('latitude', String(location.latitude))
         form.append('longitude', String(location.longitude))
@@ -176,7 +180,10 @@ export function usePunch() {
       return res.data.data
     },
     onSuccess: ({ slot }) => {
-      toast.success(`Đã chấm công: ${SLOT_LABEL[slot].toLowerCase()}`)
+      if (slot === 'overtime_out') {
+        toast.success('Đã check-out tăng ca', { description: 'Đã gửi người quản lý duyệt. Chỉ tính tăng ca khi được duyệt.' })
+        void queryClient.invalidateQueries({ queryKey: ['overtime-approvals'] })
+      } else toast.success(`Đã chấm công: ${SLOT_LABEL[slot].toLowerCase()}`)
       void queryClient.invalidateQueries({ queryKey: KEY })
       void queryClient.invalidateQueries({ queryKey: ['face'] })
     },

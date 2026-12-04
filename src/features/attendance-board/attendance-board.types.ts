@@ -43,6 +43,8 @@ export interface BoardPerson {
   user: Pick<User, 'id' | 'email' | 'fullName' | 'isActive'>
   department: { id: string; name: string } | null
   employmentType: EmploymentType
+  /** Admin, quản lý: không bắt buộc chấm công, không tính thiếu chấm / đi muộn. */
+  attendanceExempt?: boolean
 }
 
 export interface BoardRow extends BoardPerson {

@@ -1,4 +1,4 @@
-import { AlarmClock, CircleAlert, Loader2, LocateFixed, LogIn, LogOut, MapPin, MapPinOff, PartyPopper, RotateCw, ScanFace, ShieldCheck, ShieldX, Wifi, WifiOff } from 'lucide-react'
+import { AlarmClock, CircleAlert, CircleCheck, CircleX, Hourglass, Loader2, LocateFixed, LogIn, LogOut, MapPin, MapPinOff, PartyPopper, RotateCw, ScanFace, ShieldCheck, ShieldX, Wifi, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -6,8 +6,10 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useMe } from '@/features/auth/use-auth'
+import type { OvertimeApproval } from '@/features/overtime-approvals/overtime-approvals.types'
+import { useMyOvertimeApprovals } from '@/features/overtime-approvals/use-overtime-approvals'
 import { getApiErrorMessage } from '@/lib/api-client'
-import { formatDuration } from '@/lib/format'
+import { formatDuration, formatTime } from '@/lib/format'
 import { isManagerRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import { type AttendanceSlot, type AttendanceToday, type WorkSchedule } from './attendance.types'
@@ -76,6 +78,8 @@ export function ClockCard({ className }: { className?: string }) {
   const [registerFloor, setRegisterFloor] = useState<'4' | '5' | '6'>('5')
   const [mode, setMode] = useState<'shift' | 'overtime'>('shift')
   const [openCheck, setOpenCheck] = useState<'gps' | 'wifi' | null>(null)
+  /** Check-out tăng ca: nhân sự tích xác nhận giờ tăng ca chính xác, chịu trách nhiệm nếu sai. */
+  const [overtimeConfirmed, setOvertimeConfirmed] = useState(false)
 
   const record = data?.record ?? null
   const nextSlot = data?.nextSlot ?? null
@@ -138,20 +142,27 @@ export function ClockCard({ className }: { className?: string }) {
           ? 'evening_out'
           : 'evening_in'
   const punchSlot = mode === 'overtime' ? overtimeSlot : pickedSlot
+  const needsOvertimeConfirm = punchSlot === 'overtime_out'
+  // Tăng ca hôm nay đã gửi duyệt: hiện trạng thái duyệt sau khi check-out tăng ca.
+  const approvals = useMyOvertimeApprovals(mode === 'overtime' && !!overtime?.outAt)
+  const todayApproval = record ? approvals.data?.find((a) => a.attendanceId === record.id) : undefined
   const submit = () => {
     if (!photo || !photoOk || !punchSlot || !locationOk || !wifiOk || (faceRequired && !faceApproved)) return
+    if (needsOvertimeConfirm && !overtimeConfirmed) return
     punch.mutate(
       {
         slot: punchSlot,
         photo,
         note: note.trim() || undefined,
         location: geo.state.status === 'ok' ? geo.state.reading : undefined,
+        overtimeConfirmed: needsOvertimeConfirm ? overtimeConfirmed : undefined,
       },
       {
         onSuccess: () => {
           setNote('')
           setPhoto(null)
           photoCheck.reset()
+          setOvertimeConfirmed(false)
         },
       },
     )
@@ -160,7 +171,15 @@ export function ClockCard({ className }: { className?: string }) {
   const target = data && mode === 'shift' && pickedSlot ? slotTime(data.schedule, pickedSlot) : null
   const lateNow = target && pickedSlot && isInSlot(pickedSlot) ? Math.max(0, nowMinutes - toMinutes(target)) : 0
   const finished = mode === 'overtime' ? !overtimeSlot : canPickShift ? afternoonDone && eveningDone : !nextSlot
-  const blocked = isPending || busy || !photoOk || !punchSlot || !locationOk || !wifiOk || (faceRequired && !faceApproved)
+  const blocked =
+    isPending ||
+    busy ||
+    !photoOk ||
+    !punchSlot ||
+    !locationOk ||
+    !wifiOk ||
+    (faceRequired && !faceApproved) ||
+    (needsOvertimeConfirm && !overtimeConfirmed)
 
   return (
     <Card className={cn('relative w-full min-w-0 gap-0 p-0', className)}>
@@ -275,7 +294,10 @@ export function ClockCard({ className }: { className?: string }) {
             <PartyPopper className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <p>
               {mode === 'overtime' ? (
-                <>Đã check in và check out tăng ca hôm nay.</>
+                <>
+                  Đã check in và check out tăng ca hôm nay.
+                  {todayApproval && <OvertimeApprovalStatus approval={todayApproval} />}
+                </>
               ) : (
                 <>
                   Bạn đã chấm công đủ ca hôm nay. <span className="text-muted-foreground">Còn tăng ca thì chuyển sang mục Tăng ca.</span>
@@ -342,6 +364,15 @@ export function ClockCard({ className }: { className?: string }) {
               disabled={isPending || busy}
               className="h-11 text-base md:h-9 md:pointer-fine:text-sm"
             />
+            {needsOvertimeConfirm && overtime?.inAt && (
+              <OvertimeConfirmBox
+                inAt={overtime.inAt}
+                workedMinutes={Math.max(0, Math.round((now.getTime() - new Date(overtime.inAt).getTime()) / 60_000))}
+                checked={overtimeConfirmed}
+                onChange={setOvertimeConfirmed}
+                disabled={isPending || busy}
+              />
+            )}
             {lateNow > 0 && (
               <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
                 <AlarmClock className="size-3.5" />
@@ -354,7 +385,9 @@ export function ClockCard({ className }: { className?: string }) {
               onClick={submit}
               disabled={blocked}
               title={
-                faceRequired && !faceApproved
+                needsOvertimeConfirm && !overtimeConfirmed
+                  ? 'Tích xác nhận giờ tăng ca trước khi check-out'
+                  : faceRequired && !faceApproved
                   ? 'Cần đăng ký khuôn mặt và được duyệt'
                   : !wifiOk
                     ? 'Cần Wi‑Fi đúng tầng để chấm công'
@@ -381,9 +414,11 @@ export function ClockCard({ className }: { className?: string }) {
             </Button>
             </div>
             </div>
-            {(!photoOk || !locationOk || !wifiOk || (faceRequired && !faceApproved)) && (
+            {(!photoOk || !locationOk || !wifiOk || (faceRequired && !faceApproved) || (needsOvertimeConfirm && !overtimeConfirmed)) && (
               <p className="text-center text-xs text-zinc-500">
-                {faceRequired && !faceApproved
+                {needsOvertimeConfirm && !overtimeConfirmed && photoOk && locationOk && wifiOk && !(faceRequired && !faceApproved)
+                  ? 'Tích ô xác nhận giờ tăng ca mới check-out được'
+                  : faceRequired && !faceApproved
                   ? 'Cần khuôn mặt đã duyệt mới chấm công được'
                   : !wifiOk
                     ? 'Cần Wi‑Fi đúng tầng mới chấm công được'
@@ -480,6 +515,76 @@ function PhotoCheckBox({ check }: { check: ReturnType<typeof usePhotoCheck> }) {
     )
   }
   return null
+}
+
+/** Trước khi check-out tăng ca: tóm tắt giờ tăng ca và ô cam kết (chưa tích thì không check-out được). */
+function OvertimeConfirmBox({
+  inAt,
+  workedMinutes,
+  checked,
+  onChange,
+  disabled,
+}: {
+  inAt: string
+  workedMinutes: number
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled: boolean
+}) {
+  return (
+    <div className="space-y-2 rounded-xl border border-violet-500/25 bg-violet-500/5 p-3 text-sm">
+      <p>
+        Vào tăng ca lúc <span className="font-medium tabular-nums">{formatTime(inAt)}</span>, đến giờ là{' '}
+        <span className="font-medium tabular-nums">{formatDuration(workedMinutes)}</span>.
+        <span className="block text-xs text-muted-foreground">
+          Sau khi check-out, ảnh check-in / check-out tăng ca được gửi người quản lý duyệt. Chỉ tính tăng ca khi được duyệt.
+        </span>
+      </p>
+      <label className="flex cursor-pointer items-start gap-2.5">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          disabled={disabled}
+          className="mt-0.5 size-5 shrink-0 accent-violet-700 md:size-4"
+        />
+        <span className="font-medium">
+          Tôi xác nhận thời gian làm tăng ca là chính xác và cam kết chịu trách nhiệm nếu có sai sót.
+        </span>
+      </label>
+    </div>
+  )
+}
+
+/** Trạng thái duyệt tăng ca hôm nay, hiện dưới dòng "Đã check in và check out tăng ca". */
+function OvertimeApprovalStatus({ approval }: { approval: OvertimeApproval }) {
+  if (approval.status === 'pending') {
+    return (
+      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+        <Hourglass className="size-3.5 shrink-0" />
+        Đang chờ {approval.approver && approval.routedTo !== 'manager' ? approval.approver.name : 'quản lý'} duyệt. Chỉ tính tăng ca
+        khi được duyệt.
+      </span>
+    )
+  }
+  if (approval.status === 'approved') {
+    return (
+      <span className="mt-1 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+        <CircleCheck className="size-3.5 shrink-0" />
+        Đã được duyệt{approval.reviewedBy ? ` bởi ${approval.reviewedBy.name}` : ''}, tính {approval.overtime.hours.toLocaleString('vi-VN')}{' '}
+        giờ tăng ca.
+      </span>
+    )
+  }
+  return (
+    <span className="mt-1 flex items-start gap-1.5 text-xs text-rose-700 dark:text-rose-400">
+      <CircleX className="mt-px size-3.5 shrink-0" />
+      <span>
+        Bị từ chối{approval.reviewedBy ? ` bởi ${approval.reviewedBy.name}` : ''}, không tính tăng ca.
+        {approval.reviewNote && ` Lý do: ${approval.reviewNote}`}
+      </span>
+    </span>
+  )
 }
 
 function ModeButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {

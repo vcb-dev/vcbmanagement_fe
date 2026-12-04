@@ -24,6 +24,9 @@ const MyLeaveRequestsPage = lazy(() =>
   import('@/pages/MyLeaveRequestsPage').then((m) => ({ default: m.MyLeaveRequestsPage })),
 )
 const LeaveRequestsPage = lazy(() => import('@/pages/LeaveRequestsPage').then((m) => ({ default: m.LeaveRequestsPage })))
+const OvertimeApprovalsPage = lazy(() =>
+  import('@/pages/OvertimeApprovalsPage').then((m) => ({ default: m.OvertimeApprovalsPage })),
+)
 const DepartmentsPage = lazy(() => import('@/pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })))
 const WorkCalendarPage = lazy(() => import('@/pages/WorkCalendarPage').then((m) => ({ default: m.WorkCalendarPage })))
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })))
@@ -104,6 +107,7 @@ export default function App() {
             </Route>
             <Route element={<ProtectedRoute roles={LEAVE_REVIEWER_ROLES} />}>
               <Route path="/leave-requests" element={<LeaveRequestsPage />} />
+              <Route path="/overtime-approvals" element={<OvertimeApprovalsPage />} />
             </Route>
           </Route>
         </Route>

@@ -31,11 +31,11 @@ export interface FullTimeTimesheetRow {
     year: number
     /** Phép cả năm. */
     entitledDays: number
-    /** Phép có đến nay: mỗi tháng đã hết (từ tháng bắt đầu tính phép) được 1 ngày, không vượt cả năm. */
+    /** Phép có đến nay: mỗi tháng (từ tháng bắt đầu tính phép) được 1 ngày ngay khi tháng bắt đầu, không vượt cả năm. */
     accruedDays: number
     /** Có đến nay trừ phép các tháng, âm khi đã nghỉ quá. Công phép lưu xong thì server tự trừ. */
     remainingDays: number
-    /** Lý do chưa ghi thêm được công phép tháng này (chưa ký HĐ, tháng trước ngày ký HĐ); null = ghi được. */
+    /** Lý do chưa ghi thêm được công phép tháng này (chưa đóng BHXH, tháng trước ngày đóng BHXH); null = ghi được. */
     blockedReason: string | null
   } | null
   confirmationStatus: ConfirmationStatus

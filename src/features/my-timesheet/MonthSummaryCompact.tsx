@@ -1,8 +1,10 @@
-import { AlarmClock, CalendarCheck2, Hourglass, LogOut, type LucideIcon } from 'lucide-react'
+import { AlarmClock, CalendarCheck2, ClockPlus, TimerOff, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { overtimeHoursLabel } from '@/features/attendance/AttendanceMonthSummary'
 import { useAttendanceMonth } from '@/features/attendance/use-attendance'
+import { useMyTimesheet } from './use-my-timesheet'
 import { formatDuration, formatMonth } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -53,18 +55,27 @@ function Metric({
 /**
  * Tổng hợp tháng bản điện thoại: 4 chỉ số trong một thẻ lưới 2×2 (~120px) thay cho 4 thẻ StatCard xếp dọc
  * (~1000px). Không có tiêu đề và nút đổi tháng vì thanh chọn tháng dính ở đầu trang đã hiện tháng.
- * Cùng nguồn số liệu với AttendanceMonthSummary (`useAttendanceMonth`), react-query gộp chung một lần gọi.
+ * Cùng nguồn số liệu với AttendanceMonthSummary (`useAttendanceMonth` + `useMyTimesheet`), react-query gộp chung một lần gọi.
  */
 export function MonthSummaryCompact({ month, className }: { month: string; className?: string }) {
   const { data, isPending } = useAttendanceMonth(month)
   const s = data?.summary
   const lateMinutes = s?.totalLateMinutes ?? 0
+  const sheet = useMyTimesheet(month)
+  const sheetData = sheet.data?.month === month ? sheet.data : undefined
+  const sheetLoading = !sheetData && (sheet.isPending || sheet.isFetching)
 
   return (
     <section aria-label={`Tổng hợp ${formatMonth(month).toLowerCase()}`} className={className}>
       <Card className="grid grid-cols-2 gap-px bg-border py-0">
         <Metric icon={CalendarCheck2} label="Ngày công" value={`${s?.workDays ?? 0} ngày`} tone="indigo" loading={isPending} />
-        <Metric icon={Hourglass} label="Tổng giờ làm" value={formatDuration(s?.totalWorkedMinutes ?? 0)} tone="emerald" loading={isPending} />
+        <Metric
+          icon={ClockPlus}
+          label="Tổng giờ tăng ca"
+          value={overtimeHoursLabel(sheetData?.fullTime?.overtimeWorkdays ?? 0)}
+          tone="emerald"
+          loading={sheetLoading}
+        />
         <Metric
           icon={AlarmClock}
           label="Đi muộn"
@@ -73,7 +84,13 @@ export function MonthSummaryCompact({ month, className }: { month: string; class
           tone="amber"
           loading={isPending}
         />
-        <Metric icon={LogOut} label="Về sớm" value={`${s?.earlyLeaveCount ?? 0} lần`} tone="rose" loading={isPending} />
+        <Metric
+          icon={TimerOff}
+          label="Không in/out"
+          value={`${sheetData?.attendance.missingPunchCount ?? 0} lần`}
+          tone="rose"
+          loading={sheetLoading}
+        />
       </Card>
     </section>
   )

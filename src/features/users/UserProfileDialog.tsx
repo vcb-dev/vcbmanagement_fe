@@ -70,7 +70,10 @@ export function UserProfileDialog({
   // Backend cũng chặn: tự đổi vai trò có thể làm hệ thống không còn admin nào.
   const isSelf = !!user && me?.id === user.id
   const emailRef = useRef<HTMLInputElement>(null)
-  const [email, setEmail] = useState('')
+  const nameRef = useRef<HTMLInputElement>(null)
+  const [fullName, setFullName] = useState(user?.fullName ?? '')
+  const [nameError, setNameError] = useState('')
+  const [email, setEmail] = useState(user?.email ?? '')
   const [emailError, setEmailError] = useState('')
   const [role, setRole] = useState<UserRole>(user?.role ?? 'staff')
   const [departmentId, setDepartmentId] = useState(user?.department?.id ?? NONE)
@@ -104,8 +107,19 @@ export function UserProfileDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!user) return addUser()
+    const identity = checkIdentity()
+    if (!identity) return
     try {
-      await update.mutateAsync({ id: user.id, input: { ...profileInput(), isActive: active === 'active' } })
+      await update.mutateAsync({
+        id: user.id,
+        input: {
+          ...profileInput(),
+          isActive: active === 'active',
+          // Chỉ gửi khi đổi: hồ sơ cũ chưa có họ tên vẫn lưu được các ô khác.
+          ...(identity.name && identity.name !== (user.fullName ?? '') ? { fullName: identity.name } : {}),
+          ...(identity.email !== user.email ? { email: identity.email } : {}),
+        },
+      })
       if (manager !== initialManager) await updateManager.mutateAsync({ userId: user.id, input: managerInput() })
       onClose()
     } catch (err) {
@@ -113,18 +127,35 @@ export function UserProfileDialog({
     }
   }
 
+  /**
+   * Kiểm họ tên và email (thêm và sửa dùng chung); sai thì báo dưới ô và đưa con trỏ tới ô đầu tiên sai.
+   * Họ tên bắt buộc, trừ khi sửa hồ sơ cũ vốn chưa có họ tên (để vẫn lưu được các ô khác).
+   */
+  const checkIdentity = (): { name: string; email: string } | null => {
+    const name = fullName.trim().replace(/\s+/g, ' ')
+    const value = email.trim().toLowerCase()
+    const nameInvalid = name || (user && !user.fullName?.trim()) ? '' : 'Nhập họ tên'
+    const invalid = !value ? 'Nhập email đăng nhập' : EMAIL_PATTERN.test(value) ? '' : 'Email không hợp lệ'
+    setNameError(nameInvalid)
+    setEmailError(invalid)
+    if (nameInvalid || invalid) {
+      ;(nameInvalid ? nameRef : emailRef).current?.focus()
+      return null
+    }
+    return { name, email: value }
+  }
+
   /** Tạo xong thì đóng ngay. Người quản lý lưu sau (đọc HRM mất vài giây), lỗi thì báo riêng vì tài khoản đã có. */
   const addUser = async () => {
-    const value = email.trim()
-    const invalid = !value ? 'Nhập email đăng nhập' : EMAIL_PATTERN.test(value) ? '' : 'Email không hợp lệ'
-    setEmailError(invalid)
-    if (invalid) {
-      emailRef.current?.focus()
-      return
-    }
+    const identity = checkIdentity()
+    if (!identity) return
     let created: UserProfile
     try {
-      created = await create.mutateAsync({ email: value, ...profileInput() })
+      created = await create.mutateAsync({
+        email: identity.email,
+        fullName: identity.name,
+        ...profileInput(),
+      })
     } catch (err) {
       toast.error(getApiErrorMessage(err))
       return
@@ -163,7 +194,58 @@ export function UserProfileDialog({
         <form onSubmit={(e) => void submit(e)} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
             <Section title="Tài khoản">
-              {user ? (
+              <Field data-invalid={!!nameError || undefined}>
+                <FieldLabel htmlFor="user-name">Họ tên</FieldLabel>
+                <Input
+                  id="user-name"
+                  ref={nameRef}
+                  autoComplete="off"
+                  autoCapitalize="words"
+                  maxLength={100}
+                  placeholder="Nguyễn Văn A"
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value)
+                    if (nameError) setNameError('')
+                  }}
+                  aria-invalid={!!nameError}
+                />
+                {nameError ? (
+                  <FieldError>{nameError}</FieldError>
+                ) : (
+                  <FieldDescription>Tên hiện trên các màn chấm công, chốt công.</FieldDescription>
+                )}
+              </Field>
+              <Field data-invalid={!!emailError || undefined}>
+                <FieldLabel htmlFor="user-email">Email đăng nhập</FieldLabel>
+                <Input
+                  id="user-email"
+                  ref={emailRef}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={254}
+                  placeholder="ten@gmail.com"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (emailError) setEmailError('')
+                  }}
+                  aria-invalid={!!emailError}
+                />
+                {emailError ? (
+                  <FieldError>{emailError}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    {user
+                      ? 'Đổi email thì người này đăng nhập Google bằng email mới, email cũ không vào được nữa.'
+                      : 'Email Google của nhân sự. Không cần mật khẩu.'}
+                  </FieldDescription>
+                )}
+              </Field>
+              {user && (
                 <Field>
                   <FieldLabel htmlFor="user-active">Trạng thái</FieldLabel>
                   <Select value={active} onValueChange={setActive} disabled={isSelf}>
@@ -182,32 +264,6 @@ export function UserProfileDialog({
                         ? 'Đăng nhập, chấm công và nhận cảnh báo như bình thường.'
                         : 'Không đăng nhập được (đăng xuất khỏi mọi thiết bị), không bị nhắc chấm công. Dữ liệu cũ vẫn giữ.'}
                   </FieldDescription>
-                </Field>
-              ) : (
-                <Field data-invalid={!!emailError || undefined}>
-                  <FieldLabel htmlFor="user-email">Email đăng nhập</FieldLabel>
-                  <Input
-                    id="user-email"
-                    ref={emailRef}
-                    type="email"
-                    inputMode="email"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    maxLength={254}
-                    placeholder="ten@gmail.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value)
-                      if (emailError) setEmailError('')
-                    }}
-                    aria-invalid={!!emailError}
-                  />
-                  {emailError ? (
-                    <FieldError>{emailError}</FieldError>
-                  ) : (
-                    <FieldDescription>Email Google của nhân sự. Không cần mật khẩu.</FieldDescription>
-                  )}
                 </Field>
               )}
               <Field>
@@ -279,7 +335,7 @@ export function UserProfileDialog({
                 </Select>
               </Field>
               <Field>
-                <FieldLabel htmlFor="user-contract">Ngày ký hợp đồng</FieldLabel>
+                <FieldLabel htmlFor="user-contract">Ngày đóng BHXH</FieldLabel>
                 <Input
                   id="user-contract"
                   type="date"

@@ -79,14 +79,18 @@ export function useSaveLeaveRow() {
       id,
       entitledDays,
       months,
+      startMonth,
     }: {
       id: string
       entitledDays?: number
       months?: number[]
+      /** Tháng bắt đầu tính phép sửa tay, null = theo ngày đóng BHXH. */
+      startMonth?: number | null
     }) => {
       const res = await apiClient.patch<{ message: string; data: AnnualLeaveRow }>(`/annual-leaves/${id}`, {
         entitledDays,
         months,
+        startMonth,
       })
       return res.data
     },

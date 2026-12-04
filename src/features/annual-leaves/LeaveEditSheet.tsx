@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -18,7 +19,7 @@ import { getApiErrorMessage } from '@/lib/api-client'
 import { todayYmd } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { AnnualLeaveRow } from './annual-leaves.types'
-import { accruedLeaveDays, formatDays, LEAVE_STATUS_LABEL, leaveStatus } from './leave-status'
+import { accruedLeaveDays, accruedLeaveMonths, formatDays, LEAVE_STATUS_LABEL, leaveStatus } from './leave-status'
 import { useDeleteLeaveRow, useSaveLeaveRow } from './use-annual-leaves'
 
 interface LeaveEditSheetProps {
@@ -36,6 +37,8 @@ export function LeaveEditSheet({
 }: LeaveEditSheetProps) {
   const [entitledDays, setEntitledDays] = useState<number>(0)
   const [months, setMonths] = useState<number[]>(Array(12).fill(0))
+  /** Tháng bắt đầu tính phép sửa tay, null = theo ngày đóng BHXH. */
+  const [startOverride, setStartOverride] = useState<number | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const saveMutation = useSaveLeaveRow()
@@ -49,11 +52,15 @@ export function LeaveEditSheet({
     if (row) {
       setEntitledDays(row.entitledDays)
       setMonths([...row.months])
+      setStartOverride(row.startMonthOverride)
     }
   }, [row])
 
+  const hasContract = row?.user.contractStartDate != null
+  // Cùng luật với server: chưa đóng BHXH thì chưa có phép dù có sửa tay tháng bắt đầu.
+  const startMonth = hasContract ? (startOverride ?? row?.autoStartMonth ?? 13) : 13
   const usedDays = useMemo(() => months.reduce((acc, v) => acc + v, 0), [months])
-  const accruedDays = accruedLeaveDays(entitledDays, row?.accruedMonths ?? 0)
+  const accruedDays = accruedLeaveDays(entitledDays, accruedLeaveMonths(year, startMonth, currentYear, currentMonth))
   const remainingDays = accruedDays - usedDays
   const currentStatus = leaveStatus(accruedDays, usedDays)
 
@@ -70,6 +77,7 @@ export function LeaveEditSheet({
         id: row.id,
         entitledDays,
         months,
+        startMonth: startOverride,
       })
       onOpenChange(false)
     } catch (err) {
@@ -154,7 +162,7 @@ export function LeaveEditSheet({
               </div>
 
               <p className="text-[11px] text-muted-foreground text-center">
-                Mỗi tháng đã hết (từ tháng bắt đầu tính phép) được 1 ngày, không vượt phép cả năm.
+                Từ tháng bắt đầu tính phép, mỗi tháng mới bắt đầu được cộng 1 ngày, không vượt phép cả năm.
                 Còn lại = có đến nay − tổng các tháng.
               </p>
             </div>
@@ -199,9 +207,38 @@ export function LeaveEditSheet({
                 </div>
               ) : (
                 <p className="text-xs text-amber-600 dark:text-amber-400">
-                  Chưa có ngày ký HĐ của {row.user.name} nên chưa có phép. Nhập ngày ký ở Danh sách nhân sự.
+                  Chưa có ngày đóng BHXH của {row.user.name} nên chưa có phép. Nhập ngày đóng BHXH ở Danh sách nhân sự.
                 </p>
               )}
+            </div>
+
+            {/* Tháng bắt đầu tính phép: mặc định theo ngày đóng BHXH, sửa tay khi sheet tính phép khác. */}
+            <div className="space-y-2">
+              <Label htmlFor="leave-start-month">Tính phép từ</Label>
+              <Select
+                value={startOverride === null ? 'auto' : String(startOverride)}
+                onValueChange={(v) => setStartOverride(v === 'auto' ? null : Number(v))}
+                disabled={!hasContract}
+              >
+                <SelectTrigger id="leave-start-month" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">
+                    {row.autoStartMonth <= 12
+                      ? `Theo ngày đóng BHXH · tháng ${row.autoStartMonth}`
+                      : 'Theo ngày đóng BHXH · chưa có phép năm nay'}
+                  </SelectItem>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                    <SelectItem key={m} value={String(m)}>
+                      Tháng {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Mỗi tháng từ tháng này được cộng 1 ngày phép. Chỉ đổi khi phép tính khác với ngày đóng BHXH.
+              </p>
             </div>
 
             {/* 12 Ô tháng */}
@@ -210,7 +247,7 @@ export function LeaveEditSheet({
               <div className="grid grid-cols-2 gap-2.5">
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
                   const val = months[m - 1]
-                  const isBeforeContract = m < row.startMonth
+                  const isBeforeContract = m < startMonth
                   const isLocked = row.lockedMonths.includes(m)
                   const isThisMonth = year === currentYear && m === currentMonth
 
@@ -232,7 +269,11 @@ export function LeaveEditSheet({
                           </span>
                         ) : isBeforeContract ? (
                           <span className="text-[10px] text-muted-foreground">
-                            {row.user.contractStartDate ? 'Trước ngày ký HĐ' : 'Chưa ký HĐ'}
+                            {!hasContract
+                              ? 'Chưa đóng BHXH'
+                              : startOverride !== null
+                                ? 'Chưa tính phép'
+                                : 'Trước ngày đóng BHXH'}
                           </span>
                         ) : isThisMonth ? (
                           <span className="text-[10px] text-primary font-medium">

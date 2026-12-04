@@ -54,6 +54,17 @@ const EXTRA_FILTERS: { value: string; label: string; match: (r: FullTimeTimeshee
   { value: 'over-leave', label: 'Nghỉ quá phép năm', match: isOverLeave },
 ]
 
+/** Tháng này có số liệu gì không: công (máy, làm ở nhà, lễ, phép), tăng ca, xin phép, thiếu chấm hoặc đi muộn. */
+const hasMonthData = (r: FullTimeTimesheetRow) =>
+  r.totalWorkdays > 0 ||
+  r.machineWorkdays > 0 ||
+  r.overtimeWorkdays > 0 ||
+  r.sundayOvertimeWorkdays > 0 ||
+  r.excusedWorkdays > 0 ||
+  r.missingPunchCount > 0 ||
+  r.lateMinutes > 0 ||
+  r.lateCount > 0
+
 const updatedAt = (time: number) =>
   new Date(time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
@@ -78,13 +89,15 @@ export function MonthlyTimesheetsPage() {
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim())
     const extraFilter = EXTRA_FILTERS.find((f) => f.value === extra)
-    return rows.filter((row) => {
+    const matched = rows.filter((row) => {
       const matchesText = !q || normalizeSearch(`${displayName(row.user)} ${row.user.email}`).includes(q)
       const matchesDepartment =
         department === ALL || (department === UNASSIGNED ? !row.department : row.department?.id === department)
       const matchesTab = tab === ALL || row.confirmationStatus === tab
       return matchesText && matchesDepartment && matchesTab && (!extraFilter || extraFilter.match(row))
     })
+    // Người có số liệu trong tháng lên trên, người toàn số 0 xuống dưới; trong mỗi nhóm giữ thứ tự tên (sort ổn định).
+    return matched.sort((a, b) => Number(hasMonthData(b)) - Number(hasMonthData(a)))
   }, [rows, query, department, tab, extra])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))

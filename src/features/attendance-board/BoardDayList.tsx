@@ -121,6 +121,7 @@ export function BoardDayList({
                     <span className="mt-0.5 block truncate text-[11px] leading-tight text-muted-foreground">
                       {!row.user.isActive && 'Đã khoá · '}
                       {row.employmentType === 'part_time' && `${EMPLOYMENT_LABEL.part_time} · `}
+                      {row.attendanceExempt && 'Không bắt buộc chấm · '}
                       {row.department?.name ?? 'Chưa gán bộ phận'}
                     </span>
                   </span>

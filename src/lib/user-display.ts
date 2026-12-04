@@ -27,6 +27,16 @@ export const SELF_SERVICE_ROLES: UserRole[] = ['admin', 'hr', 'manager', 'leader
 /** Dùng các màn của nhân viên: Công của tôi, Feedback của tôi, Đơn của tôi. */
 export const STAFF_ROLES: UserRole[] = ['staff', 'leader']
 
+/**
+ * Không bắt buộc chấm công (từ 03/12/2026): vẫn chấm được nếu muốn, nhưng không bị nhắc / báo quên chấm, không tính vắng,
+ * thiếu chấm, đi muộn. Khớp ATTENDANCE_EXEMPT_ROLES ở backend.
+ */
+export const ATTENDANCE_EXEMPT_ROLES: UserRole[] = ['admin', 'manager']
+
+export function isAttendanceExempt(role: UserRole | undefined): boolean {
+  return !!role && ATTENDANCE_EXEMPT_ROLES.includes(role)
+}
+
 export function isManagerRole(role: UserRole | undefined): boolean {
   return !!role && MANAGER_ROLES.includes(role)
 }
