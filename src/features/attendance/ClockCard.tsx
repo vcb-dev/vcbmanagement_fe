@@ -194,16 +194,6 @@ export function ClockCard({ className }: { className?: string }) {
                 Tăng ca
               </ModeButton>
             </div>
-            {canPickShift && mode === 'shift' && (
-              <div className="flex rounded-full bg-muted p-1">
-                <ModeButton active={pickedShift === 'afternoon'} onClick={() => setPickedShift('afternoon')}>
-                  Ca chiều
-                </ModeButton>
-                <ModeButton active={pickedShift === 'evening'} onClick={() => setPickedShift('evening')}>
-                  Ca tối
-                </ModeButton>
-              </div>
-            )}
           </div>
           <div className="flex items-center gap-2">
             {verdict && (
@@ -226,6 +216,24 @@ export function ClockCard({ className }: { className?: string }) {
             )}
           </div>
         </div>
+        {canPickShift && mode === 'shift' && data && (
+          <div className="grid grid-cols-2 gap-2">
+            <ShiftPick
+              active={pickedShift === 'afternoon'}
+              done={afternoonDone}
+              title="Ca chiều"
+              time={`${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`}
+              onClick={() => setPickedShift('afternoon')}
+            />
+            <ShiftPick
+              active={pickedShift === 'evening'}
+              done={eveningDone}
+              title="Ca tối"
+              time={data.schedule.evening ? `${data.schedule.evening.start}–${data.schedule.evening.end}` : ''}
+              onClick={() => setPickedShift('evening')}
+            />
+          </div>
+        )}
         {openCheck === 'gps' && verdict && <LocationBox verdict={verdict} onRetry={geo.retry} />}
         {openCheck === 'wifi' && (wifi?.required || canManageWifi) && (
           <WifiPanel
@@ -584,6 +592,42 @@ function OvertimeApprovalStatus({ approval }: { approval: OvertimeApproval }) {
         {approval.reviewNote && ` Lý do: ${approval.reviewNote}`}
       </span>
     </span>
+  )
+}
+
+function ShiftPick({
+  active,
+  done,
+  title,
+  time,
+  onClick,
+}: {
+  active: boolean
+  done: boolean
+  title: string
+  time: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'flex min-h-14 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left',
+        active
+          ? 'border-primary bg-primary/10 text-primary shadow-sm'
+          : 'border-border bg-background text-foreground hover:bg-muted/40',
+      )}
+    >
+      <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold">
+        {title}
+        {done && <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Đã xong</span>}
+      </span>
+      {time && (
+        <span className={cn('text-xs tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>{time}</span>
+      )}
+    </button>
   )
 }
 
