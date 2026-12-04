@@ -227,8 +227,10 @@ function ShiftCells({ day, s, thresholds }: { day: LedgerDay; s: LedgerShift; th
   )
 }
 
-/** Hai ô cuối dòng: công và tăng ca (giờ) với full-time, giờ offline và online với part-time. */
-function MetricCells({ variant, row }: { variant: LedgerVariant; row: WeekRow }) {
+/** Hai ô cuối dòng: công và tăng ca (giờ) với full-time, giờ offline và online với part-time.
+ *  Livestream (`showMinutes`) thêm ô "Số giờ" ở giữa, hiển thị số phút tính công đã tính theo giờ công Livestream.
+ */
+function MetricCells({ variant, row, showMinutes }: { variant: LedgerVariant; row: WeekRow; showMinutes?: boolean }) {
   const { day } = row
   const cell = cn(STRONG_LEFT, 'text-center text-sm font-semibold tabular-nums')
   const dash = <span className="font-normal text-muted-foreground/50">–</span>
@@ -236,6 +238,7 @@ function MetricCells({ variant, row }: { variant: LedgerVariant; row: WeekRow })
     return (
       <>
         <td className={cell} />
+        {showMinutes && <td className={cell} />}
         <td className={cell} />
       </>
     )
@@ -246,6 +249,9 @@ function MetricCells({ variant, row }: { variant: LedgerVariant; row: WeekRow })
       <>
         {/* Ngày chưa có công có thể là phép, lễ do quản lý nhập, nên số 0 không tô đỏ. */}
         <td className={cn(cell, workdays === 0 && !day.unpunched && 'text-rose-700 dark:text-rose-400')}>{workdays == null ? dash : num(workdays)}</td>
+        {showMinutes && (
+          <td className={cn(cell, 'font-medium')}>{day.workedMinutes ? formatDuration(day.workedMinutes) : dash}</td>
+        )}
         <td className={cn(cell, 'text-violet-700 dark:text-violet-400')}>{day.overtime > 0 ? formatOvertime(day.overtime) : dash}</td>
       </>
     )
@@ -267,6 +273,7 @@ function WeekTable({
   focusDate,
   fill,
   className,
+  showMinutes,
 }: {
   variant: LedgerVariant
   rows: WeekRow[]
@@ -276,6 +283,8 @@ function WeekTable({
   /** Giãn các dòng cho kín khung lịch (khi lịch được kéo cao bằng màn hình). */
   fill?: boolean
   className?: string
+  /** Bộ phận Livestream: thêm cột "Số giờ" tính công (ca sáng 8:45–12:45, giữ phút lẻ). */
+  showMinutes?: boolean
 }) {
   const isDayOff = useContext(DayOffContext)
   const metrics = variant === 'full_time' ? ['Công', 'Tăng ca'] : ['Offline', 'Online']
@@ -287,6 +296,7 @@ function WeekTable({
           <col className="w-28" />
           {shifts.flatMap((s) => [<col key={`${s.key}-in`} />, <col key={`${s.key}-out`} />])}
           <col className="w-20" />
+          {showMinutes && <col className="w-20" />}
           <col className="w-24" />
         </colgroup>
         <thead className="bg-muted/60 text-[13px]">
@@ -310,6 +320,11 @@ function WeekTable({
             <th rowSpan={2} scope="col" className={cn(head, STRONG_LEFT, 'font-semibold')}>
               {metrics[0]}
             </th>
+            {showMinutes && (
+              <th rowSpan={2} scope="col" className={cn(head, STRONG_LEFT, 'font-semibold')}>
+                Số giờ
+              </th>
+            )}
             <th rowSpan={2} scope="col" className={cn(head, STRONG_LEFT, 'font-semibold')}>
               {metrics[1]}
               {variant === 'full_time' && <span className="ml-1 text-[11px] font-normal text-muted-foreground">(giờ)</span>}
@@ -339,6 +354,7 @@ function WeekTable({
                     Thuộc {formatMonth(date.slice(0, 7)).toLowerCase()}
                   </td>
                   <td className={STRONG_LEFT} />
+                  {showMinutes && <td className={STRONG_LEFT} />}
                   <td className={STRONG_LEFT} />
                 </tr>
               )
@@ -371,7 +387,7 @@ function WeekTable({
                     {label}
                   </td>
                 )}
-                <MetricCells variant={variant} row={row} />
+                <MetricCells variant={variant} row={row} showMinutes={showMinutes} />
               </tr>
             )
           })}
@@ -633,6 +649,7 @@ function CalendarBody({
   focus,
   onDispute,
   className,
+  showMinutes,
 }: {
   variant: LedgerVariant
   month: string
@@ -648,6 +665,8 @@ function CalendarBody({
   onDispute?: OnDispute
   /** Vd `flex-1` để lịch kéo cao bằng cột bên cạnh; bảng tuần và lưới tháng giãn theo. */
   className?: string
+  /** Bộ phận Livestream: thêm cột "Số giờ" (công tính từ 8:45–12:45, giữ phút lẻ). */
+  showMinutes?: boolean
 }) {
   /** Tuần thứ Hai – Chủ nhật, cắt theo tháng; chỉ các tuần đã bắt đầu. */
   const weeks = useMemo(() => weeksOfMonth(month).filter((w) => w.days[0] <= today), [month, today])
@@ -799,6 +818,7 @@ function CalendarBody({
               focusDate={focusDate}
               // Khi lọc chỉ còn vài ngày: giữ cao dòng tự nhiên, không kéo giãn.
               fill={showWeek}
+              showMinutes={showMinutes}
             />
             <WeekList className="sm:hidden" variant={variant} rows={rows} thresholds={thresholds} focusDate={focusDate} onDispute={onDispute} />
             {filtering && (

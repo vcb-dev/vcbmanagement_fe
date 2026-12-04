@@ -51,6 +51,13 @@ function toMinutes(hhmm: string) {
   return h * 60 + m
 }
 
+function addMinutes(hhmm: string, delta: number) {
+  const total = toMinutes(hhmm) + delta
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
 function slotTime(schedule: WorkSchedule, slot: AttendanceSlot) {
   if (slot === 'overtime_in' || slot === 'overtime_out') return null
   return {
@@ -224,7 +231,10 @@ export function ClockCard({ className }: { className?: string }) {
               hint={pickOpen ? 'Đã qua' : undefined}
               done={!!record?.morning?.inAt && !!record?.morning?.outAt}
               title="Ca sáng"
-              time={`${data.schedule.morningStart}–${data.schedule.morningEnd}`}
+              lines={[
+                `Giờ tính công: ${addMinutes(data.schedule.morningStart, 15)}–${addMinutes(data.schedule.morningEnd, 15)}`,
+                `Giờ làm việc: ${data.schedule.morningStart}–${data.schedule.morningEnd}`,
+              ]}
             />
             <ShiftPick
               active={pickOpen && pickedShift === 'afternoon'}
@@ -307,7 +317,9 @@ export function ClockCard({ className }: { className?: string }) {
           </div>
         ) : data && mode === 'shift' && !nextSlot && !pickOpen && nextSlotOpensAt ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-            Check-in ca {nextSlotOpensAt === '06:00' ? 'sáng' : nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ {nextSlotOpensAt}.
+            {nextSlotOpensAt === '09:30'
+              ? `Check-out ca sáng từ ${nextSlotOpensAt}.`
+              : `Check-in ca ${nextSlotOpensAt === '06:00' ? 'sáng' : nextSlotOpensAt === '13:00' ? 'chiều' : 'tối'} từ ${nextSlotOpensAt}.`}
           </div>
         ) : data && finished ? (
           <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm">
@@ -614,6 +626,7 @@ function ShiftPick({
   hint,
   title,
   time,
+  lines,
   onClick,
 }: {
   active: boolean
@@ -621,7 +634,8 @@ function ShiftPick({
   disabled?: boolean
   hint?: string
   title: string
-  time: string
+  time?: string
+  lines?: string[]
   onClick?: () => void
 }) {
   const mark = done ? 'Đã xong' : disabled ? hint : null
@@ -635,8 +649,16 @@ function ShiftPick({
           </span>
         )}
       </span>
-      {time && (
-        <span className={cn('text-xs tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>{time}</span>
+      {lines ? (
+        lines.map((line) => (
+          <span key={line} className="text-[11px] leading-tight text-muted-foreground">
+            {line}
+          </span>
+        ))
+      ) : (
+        time && (
+          <span className={cn('text-xs tabular-nums', active ? 'text-primary/80' : 'text-muted-foreground')}>{time}</span>
+        )
       )}
     </>
   )

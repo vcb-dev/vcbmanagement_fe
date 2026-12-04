@@ -41,16 +41,22 @@ const BELOW_APP_HEADER = 'calc(3.5rem + env(safe-area-inset-top, 0px))'
 const FILL_HEIGHT = `min(calc(100dvh - ${BELOW_APP_HEADER} - 3rem), 50rem)`
 
 /** Một dòng phụ về hồ sơ: bộ phận, loại nhân sự, ngày đóng BHXH và giờ các ca. */
+function addHHMM(hhmm: string, delta: number) {
+  const [h, m] = hhmm.split(':').map(Number)
+  const total = h * 60 + m + delta
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
 function ProfileLine({ data }: { data: MyTimesheet }) {
   const { profile, schedule } = data
   const isPartTime = profile.employmentType === 'part_time'
+  const isLive = !!schedule.canPickShift
   const facts = [
     profile.department?.name,
     EMPLOYMENT_LABEL[profile.employmentType],
     profile.contractStartDate && `Đóng BHXH ${formatDate(profile.contractStartDate)}`,
   ].filter(Boolean)
-  const shifts = [
-    `Sáng ${schedule.morningStart}–${schedule.morningEnd}`,
+  const otherShifts = [
     `Chiều ${schedule.afternoonStart}–${schedule.afternoonEnd}`,
     schedule.evening && `Tối ${schedule.evening.start}–${schedule.evening.end}`,
   ].filter(Boolean)
@@ -59,12 +65,28 @@ function ProfileLine({ data }: { data: MyTimesheet }) {
     <div className="space-y-1.5 text-sm text-muted-foreground">
       <p className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
         <span>{facts.join(' · ')}</span>
-        {shifts.map((s) => (
+        {!isLive && (
+          <span className="whitespace-nowrap">
+            Sáng {schedule.morningStart}–{schedule.morningEnd}
+          </span>
+        )}
+        {otherShifts.map((s) => (
           <span key={s} className="whitespace-nowrap">
             {s}
           </span>
         ))}
       </p>
+      {isLive && (
+        <p className="tabular-nums">
+          <span className="whitespace-nowrap">
+            Giờ tính công: {addHHMM(schedule.morningStart, 15)}–{addHHMM(schedule.morningEnd, 15)}
+          </span>
+          <span className="mx-2 text-muted-foreground/40">·</span>
+          <span className="whitespace-nowrap">
+            Giờ làm việc: {schedule.morningStart}–{schedule.morningEnd}
+          </span>
+        </p>
+      )}
       {!profile.department && (
         <Badge variant="secondary" className="h-auto min-h-5 shrink bg-amber-500/10 text-left whitespace-normal text-amber-800 dark:text-amber-300">
           {isPartTime ? 'Chưa gán bộ phận, chưa tính được công' : 'Chưa gán bộ phận, đang dùng giờ mặc định'}
@@ -178,6 +200,7 @@ export function MyTimesheetPage() {
       focus={focus}
       onDispute={dispute ? disputeDay : undefined}
       isDayOff={dayOff.isDayOff}
+      showMinutes={!!data.schedule.canPickShift}
       className="@min-[1136px]:flex-1"
     />
   ) : (
