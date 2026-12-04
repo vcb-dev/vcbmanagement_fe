@@ -8,12 +8,14 @@ import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
 
 /** Phát hiện chớp mắt bằng cách so độ mở mắt theo thời gian (Laplacian variance vùng mắt từ AI).
- *  Pattern blink: openness cao → giảm mạnh → tăng lại. Mỗi 180ms gửi 1 frame nhỏ lên server
- *  để không bỏ sót blink nhanh (~150ms). */
-const BLINK_SAMPLE_MS = 180
+ *  Chạy 2 request song song mỗi 120ms: blink thực tế 100–150ms nên nếu chờ response rồi mới sample
+ *  tiếp thì khoảng cách thành 250-300ms (fetch + AI) và dễ bỏ sót cú chớp nhanh. */
+const BLINK_SAMPLE_MS = 120
 const BLINK_ALERT_AFTER_MS = 6000
 const BLINK_SAMPLE_WIDTH = 480
-const BLINK_SAMPLE_QUALITY = 0.6
+const BLINK_SAMPLE_QUALITY = 0.5
+/** Tối đa 2 request đang bay cùng lúc — đủ bắt moment mắt đóng mà không spam server. */
+const BLINK_MAX_INFLIGHT = 2
 
 /** Đủ nét để nhận mặt và nền văn phòng; ~300–600KB, dưới giới hạn 2MB của server. */
 const MAX_WIDTH = 1280
@@ -83,7 +85,7 @@ export function CameraCapture({
       return
     }
     let cancelled = false
-    let busy = false
+    let inflight = 0
     const history: number[] = []
     const startedAt = Date.now()
     setBlinkHint('waiting')
@@ -103,11 +105,35 @@ export function CameraCapture({
       }
     }
 
+    const consider = async () => {
+      // Pattern blink: trong lịch sử gần đây có "khoảnh khắc đóng" (openness thấp bất thường)
+      // và sample mới nhất đã mở lại. Dùng drop/rise tuyệt đối thay vì ratio "max" vì baseline
+      // trôi theo khoảng cách & ánh sáng, chốt ratio cố định sẽ không trigger khi mặt xa cam.
+      if (history.length < 3) return
+      const recent = history.slice(-8)
+      const latest = recent[recent.length - 1]
+      // Tìm điểm thấp nhất KHÔNG PHẢI latest — đó là lúc mắt đóng.
+      const closedIdx = recent.slice(0, -1).reduce((best, v, i, arr) => (v < arr[best] ? i : best), 0)
+      const closed = recent[closedIdx]
+      // Baseline "mắt mở" = cao nhất TRƯỚC moment đóng.
+      const before = recent.slice(0, closedIdx + 1)
+      const openBefore = before.length ? Math.max(...before) : latest
+      const dropRatio = openBefore > 0 ? closed / openBefore : 1
+      const riseRatio = closed > 0 ? latest / closed : latest > 3 ? 2 : 1
+      const dropAbs = openBefore - closed
+      const riseAbs = latest - closed
+      // Trigger khi: có drop rõ (giảm > 35% HOẶC delta tuyệt đối > 4) rồi rise (tăng > 40% HOẶC > 3),
+      // baseline mắt mở không được quá nhỏ (nhiễu).
+      if (openBefore >= 5 && (dropRatio < 0.65 || dropAbs >= 4) && (riseRatio > 1.4 || riseAbs >= 3)) {
+        if (!cancelled) await capture()
+      }
+    }
+
     const tick = async () => {
       if (cancelled) return
       const video = videoRef.current
-      if (!video || !video.videoWidth || busy) return
-      busy = true
+      if (!video || !video.videoWidth || inflight >= BLINK_MAX_INFLIGHT) return
+      inflight++
       try {
         const sample = await videoToJpeg(video, BLINK_SAMPLE_WIDTH, BLINK_SAMPLE_QUALITY)
         if (sample) {
@@ -118,21 +144,10 @@ export function CameraCapture({
             form,
           )
           const openness = res.data?.data?.openness
-          if (typeof openness === 'number') {
+          if (typeof openness === 'number' && !cancelled) {
             history.push(openness)
-            if (history.length > 14) history.shift()
-            if (history.length >= 3) {
-              const max = Math.max(...history)
-              const recent3 = history.slice(-3)
-              const minRecent = Math.min(...recent3)
-              const latest = history[history.length - 1]
-              // Pattern blink nhạy: openness ngưỡng thấp (8, đủ cho mặt xa), giảm > 45%, tăng lại > 50% max.
-              // Chỉ cần 3 sample liên tiếp (~540ms) để trigger ngay khi vừa mở mắt lại.
-              if (max >= 8 && minRecent < max * 0.55 && latest > max * 0.5) {
-                if (!cancelled) await capture()
-                return
-              }
-            }
+            if (history.length > 16) history.shift()
+            await consider()
           }
         }
         if (!cancelled && blinkHint === 'waiting' && Date.now() - startedAt > BLINK_ALERT_AFTER_MS) {
@@ -141,7 +156,7 @@ export function CameraCapture({
       } catch {
         // bỏ qua lỗi lẻ (mất mạng, API chậm) — chu kỳ tới thử lại
       } finally {
-        busy = false
+        inflight--
       }
     }
 
