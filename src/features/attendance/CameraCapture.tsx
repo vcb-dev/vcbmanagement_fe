@@ -8,16 +8,19 @@ import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
 
 /** Phát hiện head motion (quay / nghiêng đầu nhẹ) để tự chụp — chống giơ ảnh / màn hình tĩnh.
- *  AI trả vị trí mũi trong face box (nose_x/nose_y chuẩn hoá). Sample nhẹ mỗi 200ms. */
-const MOTION_SAMPLE_MS = 200
+ *  AI trả vị trí mũi trong face box (nose_x/nose_y chuẩn hoá). Sample nhanh 130ms. */
+const MOTION_SAMPLE_MS = 130
 const MOTION_ALERT_AFTER_MS = 6000
 const MOTION_SAMPLE_WIDTH = 480
 const MOTION_SAMPLE_QUALITY = 0.5
-/** Trong cửa sổ ~1.4s (7 sample) nếu mũi dịch ngang > 8% hoặc dọc > 6% face box → head motion rõ. */
-const MOTION_WINDOW = 7
-const MOTION_MIN_SAMPLES = 5
-const MOTION_DX_THRESHOLD = 0.08
-const MOTION_DY_THRESHOLD = 0.06
+/** Trigger ngay khi 2 sample liên tiếp có nose dịch ngang > 5% hoặc dọc > 4% face box.
+ *  Cửa sổ 6 sample để khi quay chậm vẫn cộng dồn delta. */
+const MOTION_WINDOW = 6
+const MOTION_MIN_SAMPLES = 2
+const MOTION_DX_THRESHOLD = 0.05
+const MOTION_DY_THRESHOLD = 0.04
+/** 2 request song song: user quay xong về giữa → sample cũ đang bay cũng kịp trả → trigger sớm. */
+const MOTION_MAX_INFLIGHT = 2
 
 /** Đủ nét để nhận mặt và nền văn phòng; ~300–600KB, dưới giới hạn 2MB của server. */
 const MAX_WIDTH = 1280
@@ -89,7 +92,7 @@ export function CameraCapture({
       return
     }
     let cancelled = false
-    let busy = false
+    let inflight = 0
     const history: { x: number; y: number }[] = []
     const startedAt = Date.now()
     setBlinkHint('waiting')
@@ -110,10 +113,10 @@ export function CameraCapture({
     }
 
     const tick = async () => {
-      if (cancelled || busy) return
+      if (cancelled) return
       const video = videoRef.current
-      if (!video || !video.videoWidth) return
-      busy = true
+      if (!video || !video.videoWidth || inflight >= MOTION_MAX_INFLIGHT) return
+      inflight++
       try {
         const sample = await videoToJpeg(video, MOTION_SAMPLE_WIDTH, MOTION_SAMPLE_QUALITY)
         if (sample) {
@@ -145,7 +148,7 @@ export function CameraCapture({
       } catch {
         // bỏ qua lỗi lẻ (mất mạng, API chậm) — chu kỳ tới thử lại
       } finally {
-        busy = false
+        inflight--
       }
     }
 
