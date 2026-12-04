@@ -90,6 +90,8 @@ export interface AttendanceToday {
   nextSlot: AttendanceSlot | null
   /** "HH:MM" khi lượt kế là vào ca chiều nhưng chưa tới giờ. */
   nextSlotOpensAt: string | null
+  /** Livestream: cho tự chọn ca chiều hoặc ca tối trong giờ mở. */
+  canPickShift: boolean
   face: FaceMe
 }
 
