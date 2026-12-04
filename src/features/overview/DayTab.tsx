@@ -1,7 +1,16 @@
 import { useState } from 'react'
 import { DepartmentList } from './DepartmentList'
 import { RequestNote, StatGrid, type Stat } from './overview-parts'
-import { ALL_DEPARTMENTS, approvalLink, minutesText, pct, workSplit, type ListKey, type Overview } from './overview.types'
+import {
+  ALL_DEPARTMENTS,
+  OPTIONAL_LABEL,
+  approvalLink,
+  minutesText,
+  pct,
+  workSplit,
+  type ListKey,
+  type Overview,
+} from './overview.types'
 import { PeoplePanel } from './PeoplePanel'
 
 /**
@@ -38,10 +47,12 @@ export function DayTab({ data, isToday }: { data: Overview; isToday: boolean }) 
       note:
         scheduled === 0
           ? data.isSunday
-            ? 'Chủ nhật, không ai có lịch làm'
-            : 'Không ai có lịch làm'
-          : `${pct(working, scheduled)} người có lịch${s.statuses.offsite ? ` · ${s.statuses.offsite} làm ngoài VP` : ''}`,
-      hint: `Có chấm công hoặc làm ngoài văn phòng, trên số người có lịch làm. Không tính ${s.statuses.off} người không có lịch (part-time không có ca, Chủ nhật).`,
+            ? 'Chủ nhật, không ai đi làm'
+            : 'Chưa có nhân sự'
+          : `${pct(working, scheduled)} nhân sự${s.statuses.offsite ? ` · ${s.statuses.offsite} làm ngoài VP` : ''}`,
+      hint: data.isSunday
+        ? `Chủ nhật chỉ tính người đi làm; ${s.statuses.off} người nghỉ không tính.`
+        : 'Có chấm công hoặc làm ngoài văn phòng, trên mọi nhân sự đang hoạt động (không tính tài khoản đã khoá).',
     },
     {
       key: 'not-working',
@@ -55,10 +66,14 @@ export function DayTab({ data, isToday }: { data: Overview; isToday: boolean }) 
           <span className={s.statuses.absent > 0 ? 'font-medium text-rose-700 dark:text-rose-400' : undefined}>
             {s.statuses.absent} {isToday ? 'chưa chấm công' : 'vắng'}
           </span>
+          {s.statuses.optional > 0 && ` · ${s.statuses.optional} ${OPTIONAL_LABEL.toLowerCase()}`}
         </>
       ),
-      hint: 'Nghỉ phép (đơn đã duyệt hoặc chờ duyệt) và không chấm công mà không có đơn.',
-      onClick: () => selectList(s.statuses.absent > 0 || s.statuses.leave === 0 ? 'absent' : 'leave'),
+      hint: 'Nghỉ phép (đơn đã duyệt hoặc chờ duyệt), không chấm công mà không có đơn, và người không bắt buộc chấm công (part-time, admin, quản lý) không chấm.',
+      onClick: () =>
+        selectList(
+          s.statuses.absent > 0 ? 'absent' : s.statuses.leave > 0 ? 'leave' : s.statuses.optional > 0 ? 'optional' : 'absent',
+        ),
     },
     {
       key: 'late',

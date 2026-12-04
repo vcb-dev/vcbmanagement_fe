@@ -5,6 +5,7 @@ import {
   CircleCheck,
   FileCheck,
   Search,
+  Users,
   SearchX,
   type LucideIcon,
 } from 'lucide-react'
@@ -27,6 +28,7 @@ import {
   ALL_DEPARTMENTS,
   NO_DEPARTMENT,
   OFFSITE_NAME,
+  OPTIONAL_LABEL,
   PART_LABEL,
   SHIFT_NAME,
   absentLabel,
@@ -39,8 +41,8 @@ import {
   type OverviewPerson,
 } from './overview.types'
 
-/** Cùng thứ tự với các thẻ số: không đi làm (vắng, nghỉ phép), đi muộn, các loại đơn, rồi ngoài VP. */
-const LIST_KEYS: ListKey[] = ['absent', 'leave', 'late', 'lateRequests', 'earlyRequests', 'offsite']
+/** Cùng thứ tự với các thẻ số: không đi làm (vắng, nghỉ phép, không bắt buộc chấm), đi muộn, các loại đơn, rồi ngoài VP. */
+const LIST_KEYS: ListKey[] = ['absent', 'leave', 'optional', 'late', 'lateRequests', 'earlyRequests', 'offsite']
 
 /** Nhóm mở sẵn: nhóm đầu tiên có người, để trang không mở ra một danh sách trống. */
 function firstNonEmpty(lists: Overview['lists']): ListKey {
@@ -139,6 +141,15 @@ function rowsOf(list: ListKey, lists: Overview['lists'], isToday: boolean): Row[
         person: i.person,
         detail: isToday ? 'Chưa chấm công, chưa có đơn xin phép' : 'Không chấm công và không có đơn xin phép',
       }))
+    case 'optional':
+      return lists.optional.map((i) => ({
+        key: i.person.id,
+        person: i.person,
+        detail:
+          i.reason === 'part_time'
+            ? `Part-time, ${isToday ? 'chưa chấm công' : 'không chấm công'} (không có lịch ca cố định)`
+            : 'Admin / quản lý, không bắt buộc chấm công',
+      }))
     case 'offsite':
       return lists.offsite.map((i) => ({
         key: i.request?.id ?? `online-${i.person.id}`,
@@ -162,6 +173,7 @@ function countWaiting(items: { request: { status: string } | null }[]): number {
 function listLabel(list: ListKey, isToday: boolean): string {
   const labels: Record<ListKey, string> = {
     absent: absentLabel(isToday),
+    optional: OPTIONAL_LABEL,
     late: 'Đi muộn',
     leave: 'Nghỉ phép',
     offsite: 'Ngoài VP',
@@ -178,6 +190,12 @@ function listNote(list: ListKey, lists: Overview['lists'], isToday: boolean, isS
   switch (list) {
     case 'absent':
       return isSunday ? 'Chủ nhật không tính' : isToday ? 'Có thể chưa tới giờ vào ca' : 'Không có đơn xin phép'
+    case 'optional': {
+      if (!lists.optional.length) return isSunday ? 'Chủ nhật không tính' : ''
+      const partTime = lists.optional.filter((i) => i.reason === 'part_time').length
+      const exempt = lists.optional.length - partTime
+      return [partTime && `${partTime} part-time`, exempt && `${exempt} admin / quản lý`].filter(Boolean).join(' · ')
+    }
     case 'late': {
       if (!lists.late.length) return ''
       const excused = lists.late.filter((i) => i.excused).length
@@ -206,6 +224,8 @@ function emptyState(list: ListKey, isToday: boolean): { icon: LucideIcon; title:
   switch (list) {
     case 'absent':
       return { icon: CircleCheck, title: isToday ? 'Ai cũng đã chấm công hoặc có đơn' : 'Không ai vắng mà không xin phép' }
+    case 'optional':
+      return { icon: Users, title: 'Part-time, admin, quản lý đều đã chấm công hoặc có đơn' }
     case 'late':
       return { icon: CircleCheck, title: 'Không ai đi muộn' }
     case 'leave':

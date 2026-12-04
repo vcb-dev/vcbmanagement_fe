@@ -2,7 +2,7 @@ import { CalendarClock } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { MonthDepartments } from './MonthDepartments'
 import { EmptyState, RequestNote, StatGrid, type Stat } from './overview-parts'
-import { approvalLink, minutesText, rateText, workSplit, type MonthOverview } from './overview.types'
+import { OPTIONAL_LABEL, approvalLink, minutesText, rateText, workSplit, type MonthOverview } from './overview.types'
 import { TopLateCard } from './TopLateCard'
 import { TrendChart } from './TrendChart'
 
@@ -31,7 +31,7 @@ export function MonthTab({ data, onSelectDate }: { data: MonthOverview; onSelect
       color: 'working',
       value: rateText(data.attendanceRate),
       note: `${working} lượt đi làm trong ${data.days} ngày`,
-      hint: 'Lượt đi làm (có chấm công hoặc làm ngoài văn phòng) trên lượt có lịch làm. Một lượt là một người trong một ngày.',
+      hint: 'Lượt đi làm (có chấm công hoặc làm ngoài văn phòng) trên lượt của mọi nhân sự đang hoạt động, không tính Chủ nhật nghỉ. Một lượt là một người trong một ngày.',
     },
     {
       key: 'not-working',
@@ -45,9 +45,10 @@ export function MonthTab({ data, onSelectDate }: { data: MonthOverview; onSelect
           <span className={data.statuses.absent > 0 ? 'font-medium text-rose-700 dark:text-rose-400' : undefined}>
             {data.statuses.absent} vắng
           </span>
+          {data.statuses.optional > 0 && ` · ${data.statuses.optional} ${OPTIONAL_LABEL.toLowerCase()}`}
         </>
       ),
-      hint: 'Nghỉ phép (đơn đã duyệt hoặc chờ duyệt) và không chấm công mà không có đơn, cộng qua các ngày.',
+      hint: 'Nghỉ phép (đơn đã duyệt hoặc chờ duyệt), không chấm công mà không có đơn, và người không bắt buộc chấm công (part-time, admin, quản lý) không chấm, cộng qua các ngày.',
     },
     {
       key: 'late',
