@@ -1,10 +1,18 @@
-import { Camera, CameraOff, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
+import { Camera, CameraOff, Eye, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { apiClient } from '@/lib/api-client'
 import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
+
+/** Phát hiện chớp mắt bằng cách so độ mở mắt theo thời gian (Laplacian variance vùng mắt từ AI).
+ *  Pattern blink: openness cao → giảm mạnh → tăng lại. Mỗi 400ms gửi 1 frame nhỏ lên server. */
+const BLINK_SAMPLE_MS = 400
+const BLINK_ALERT_AFTER_MS = 6000
+const BLINK_SAMPLE_WIDTH = 480
+const BLINK_SAMPLE_QUALITY = 0.6
 
 /** Đủ nét để nhận mặt và nền văn phòng; ~300–600KB, dưới giới hạn 2MB của server. */
 const MAX_WIDTH = 1280
@@ -42,6 +50,11 @@ export function CameraCapture({
   const previewUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
   const mirrored = facing === 'user'
 
+  // Blink detection: hint "hãy chớp mắt" khi mở camera, auto capture khi phát hiện blink.
+  const [blinkHint, setBlinkHint] = useState<'waiting' | 'hurry' | null>(null)
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+
   const stop = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
@@ -60,6 +73,83 @@ export function CameraCapture({
     document.addEventListener('visibilitychange', replay)
     return () => document.removeEventListener('visibilitychange', replay)
   }, [state])
+
+  // Detect chớp mắt: mỗi BLINK_SAMPLE_MS gửi 1 frame nhỏ lên BE, track openness. Khi thấy pattern
+  // cao → thấp → cao thì tự capture ảnh chất lượng cao. Alert nếu quá BLINK_ALERT_AFTER_MS vẫn chưa thấy.
+  useEffect(() => {
+    if (state !== 'live' || previewUrl) {
+      setBlinkHint(null)
+      return
+    }
+    let cancelled = false
+    let busy = false
+    const history: number[] = []
+    const startedAt = Date.now()
+    setBlinkHint('waiting')
+
+    const capture = async () => {
+      const video = videoRef.current
+      if (!video) return
+      try {
+        const blob = await videoToJpeg(video, MAX_WIDTH, JPEG_QUALITY)
+        if (!blob) return
+        stop()
+        setState('idle')
+        setBlinkHint(null)
+        onChangeRef.current(blob)
+      } catch {
+        // ignore
+      }
+    }
+
+    const tick = async () => {
+      if (cancelled) return
+      const video = videoRef.current
+      if (!video || !video.videoWidth || busy) return
+      busy = true
+      try {
+        const sample = await videoToJpeg(video, BLINK_SAMPLE_WIDTH, BLINK_SAMPLE_QUALITY)
+        if (sample) {
+          const form = new FormData()
+          form.append('photo', sample, 'frame.jpg')
+          const res = await apiClient.post<{ data: { faces: number; openness: number | null } }>(
+            '/attendance/eye-state',
+            form,
+          )
+          const openness = res.data?.data?.openness
+          if (typeof openness === 'number') {
+            history.push(openness)
+            if (history.length > 14) history.shift()
+            if (history.length >= 4) {
+              const max = Math.max(...history)
+              const recent4 = history.slice(-4)
+              const minRecent = Math.min(...recent4)
+              const latest = history[history.length - 1]
+              // Pattern blink: đã có openness cao (ngưỡng tuyệt đối 40), rồi giảm > 60% max, rồi tăng lại > 60% max.
+              if (max >= 40 && minRecent < max * 0.4 && latest > max * 0.6) {
+                if (!cancelled) await capture()
+                return
+              }
+            }
+          }
+        }
+        if (!cancelled && blinkHint === 'waiting' && Date.now() - startedAt > BLINK_ALERT_AFTER_MS) {
+          setBlinkHint('hurry')
+        }
+      } catch {
+        // bỏ qua lỗi lẻ (mất mạng, API chậm) — chu kỳ tới thử lại
+      } finally {
+        busy = false
+      }
+    }
+
+    const id = window.setInterval(tick, BLINK_SAMPLE_MS)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, previewUrl])
 
   useEffect(() => {
     if (!previewUrl) return
@@ -168,6 +258,17 @@ export function CameraCapture({
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <div className="aspect-square h-[72%] max-h-[14rem] w-auto rounded-full border-[3px] border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]" />
                 </div>
+                {blinkHint && (
+                  <div
+                    className={cn(
+                      'pointer-events-none absolute right-0 bottom-3 left-0 mx-auto flex max-w-[min(90%,22rem)] items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-white shadow-lg',
+                      blinkHint === 'hurry' ? 'bg-amber-600/90' : 'bg-black/60',
+                    )}
+                  >
+                    <Eye className="size-4 animate-pulse" />
+                    {blinkHint === 'hurry' ? 'Hãy chớp mắt rõ nhìn vào camera' : 'Chớp mắt để tự động chấm công'}
+                  </div>
+                )}
                 <Button
                   type="button"
                   size="icon"
@@ -246,12 +347,13 @@ export function CameraCapture({
         <div className="mt-auto grid shrink-0 grid-cols-[1fr_auto] gap-2">
           <Button
             type="button"
-            className="h-12 min-h-11 text-base max-md:bg-white max-md:text-zinc-900 max-md:hover:bg-zinc-100"
+            variant="outline"
+            className="h-12 min-h-11 text-base max-md:border-white/40 max-md:bg-white/10 max-md:text-white max-md:hover:bg-white/20 max-md:hover:text-white"
             onClick={() => void capture()}
             disabled={disabled}
           >
             <Camera />
-            Chụp ảnh
+            Chụp thủ công
           </Button>
           <Button
             type="button"
