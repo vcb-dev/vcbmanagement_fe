@@ -8,8 +8,9 @@ import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
 
 /** Phát hiện chớp mắt bằng cách so độ mở mắt theo thời gian (Laplacian variance vùng mắt từ AI).
- *  Pattern blink: openness cao → giảm mạnh → tăng lại. Mỗi 400ms gửi 1 frame nhỏ lên server. */
-const BLINK_SAMPLE_MS = 400
+ *  Pattern blink: openness cao → giảm mạnh → tăng lại. Mỗi 250ms gửi 1 frame nhỏ lên server
+ *  để không bỏ sót blink nhanh (~200ms). */
+const BLINK_SAMPLE_MS = 250
 const BLINK_ALERT_AFTER_MS = 6000
 const BLINK_SAMPLE_WIDTH = 480
 const BLINK_SAMPLE_QUALITY = 0.6
@@ -125,8 +126,8 @@ export function CameraCapture({
               const recent4 = history.slice(-4)
               const minRecent = Math.min(...recent4)
               const latest = history[history.length - 1]
-              // Pattern blink: đã có openness cao (ngưỡng tuyệt đối 40), rồi giảm > 60% max, rồi tăng lại > 60% max.
-              if (max >= 40 && minRecent < max * 0.4 && latest > max * 0.6) {
+              // Pattern blink: openness cao (ngưỡng 15, đủ cho mặt xa cam), rồi giảm > 55% max, rồi tăng lại > 55% max.
+              if (max >= 15 && minRecent < max * 0.45 && latest > max * 0.55) {
                 if (!cancelled) await capture()
                 return
               }
