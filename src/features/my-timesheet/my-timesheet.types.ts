@@ -6,6 +6,8 @@ import type { PartTimeMonthSummary, PartTimeSheetRef } from '@/features/part-tim
 export interface TimesheetSchedule extends WorkSchedule {
   /** Bộ mốc đi muộn (phút, tăng dần). Rỗng = chưa cấu hình. */
   lateThresholds: number[]
+  /** Livestream tự chọn ca chiều hoặc ca tối, và ca sáng tính công trễ 15 phút. */
+  canPickShift?: boolean
 }
 
 export interface DayShift extends ShiftRecord {
