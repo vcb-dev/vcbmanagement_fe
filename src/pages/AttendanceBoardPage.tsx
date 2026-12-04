@@ -37,6 +37,8 @@ import { formatMonth, normalizeSearch, todayYmd } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
 
 const PAGE_SIZE = 12
+/** Tổng hợp tuần mỗi người một dòng ngắn nên xem được nhiều người một trang hơn Theo ngày. */
+const WEEK_PAGE_SIZE = 20
 /** Radix Select không nhận giá trị rỗng. */
 const ALL = 'all'
 const UNASSIGNED = 'unassigned'
@@ -127,9 +129,10 @@ export function AttendanceBoardPage() {
     return matched.sort((a, b) => Number(hasData.get(b.user.id)) - Number(hasData.get(a.user.id)))
   }, [rows, query, department, employment, phoneDayView, activeDay, days])
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const pageSize = mode === 'week' ? WEEK_PAGE_SIZE : PAGE_SIZE
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
-  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const selectedPerson = selected && rows.find((r) => r.user.id === selected.userId)
 
   /** Đổi bộ lọc thì quay về trang đầu. */
@@ -292,7 +295,7 @@ export function AttendanceBoardPage() {
             </p>
           </div>
         ) : mode === 'week' ? (
-          <WeeklySummaryTable rows={pageRows} weeks={weeks} onSelectPerson={selectPerson} />
+          <WeeklySummaryTable rows={pageRows} weeks={weeks} today={today} onSelectPerson={selectPerson} />
         ) : phoneDayView ? (
           <BoardDayList
             rows={pageRows}
@@ -315,7 +318,7 @@ export function AttendanceBoardPage() {
         {filtered.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-3 py-2 text-xs text-muted-foreground">
             <span>
-              Hiển thị {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} trong{' '}
+              Hiển thị {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} trong{' '}
               {filtered.length} nhân sự
             </span>
             {mode !== 'week' && <Legend />}

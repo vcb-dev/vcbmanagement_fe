@@ -5,7 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDayMonth, formatWorkDate, weekdayShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { COLOR, WEEKDAY_LONG, attendanceRate, rateText, workSplit, type TrendPoint } from './overview.types'
+import { COLOR, OPTIONAL_LABEL, WEEKDAY_LONG, attendanceRate, rateText, workSplit, type TrendPoint } from './overview.types'
 
 type View = 'rate' | 'notWorking' | 'late'
 
@@ -16,8 +16,12 @@ interface Point extends TrendPoint {
 }
 
 const VIEWS: Record<View, { label: string; unit: string; note: string }> = {
-  rate: { label: 'Tỷ lệ đi làm', unit: '', note: 'Người đi làm (tại VP hoặc ngoài VP) trên số người có lịch làm.' },
-  notWorking: { label: 'Không đi làm', unit: 'người/ngày', note: 'Số người nghỉ phép hoặc vắng không phép mỗi ngày.' },
+  rate: { label: 'Tỷ lệ đi làm', unit: '', note: 'Người đi làm (tại VP hoặc ngoài VP) trên số nhân sự đang hoạt động.' },
+  notWorking: {
+    label: 'Không đi làm',
+    unit: 'người/ngày',
+    note: 'Số người nghỉ phép, vắng không phép hoặc không bắt buộc chấm mà không chấm, mỗi ngày.',
+  },
   late: { label: 'Đi muộn', unit: 'người/ngày', note: 'Số người có ít nhất một ca vào muộn, đã trừ phần được phép.' },
 }
 
@@ -25,6 +29,7 @@ const VIEWS: Record<View, { label: string; unit: string; note: string }> = {
 const NOT_WORKING_STACK = [
   { key: 'absent', label: 'Vắng không phép', fill: 'fill-rose-600' },
   { key: 'leave', label: 'Nghỉ phép', fill: 'fill-sky-600' },
+  { key: 'optional', label: OPTIONAL_LABEL, fill: 'fill-slate-500 dark:fill-slate-400' },
 ] as const
 
 const HEIGHT = 260
@@ -177,11 +182,12 @@ export function TrendChart({
               <TableHeader className="sticky top-0 bg-card">
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Ngày</TableHead>
-                  <TableHead className="text-right">Có lịch</TableHead>
+                  <TableHead className="text-right">Nhân sự</TableHead>
                   <TableHead className="text-right">Đi làm</TableHead>
                   <TableHead className="text-right">Tỷ lệ</TableHead>
                   <TableHead className="text-right">Nghỉ phép</TableHead>
                   <TableHead className="text-right">Vắng</TableHead>
+                  <TableHead className="text-right">Không bắt buộc</TableHead>
                   <TableHead className="text-right">Đi muộn</TableHead>
                 </TableRow>
               </TableHeader>
@@ -194,6 +200,7 @@ export function TrendChart({
                     <TableCell className="text-right tabular-nums">{rateText(p.rate)}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.leave}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.absent}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.optional}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.late}</TableCell>
                   </TableRow>
                 ))}
@@ -441,11 +448,16 @@ function DayTooltip({ point: p, view }: { point: Point; view: View }) {
     rate: { color: 'bg-primary', value: rateText(p.rate), label: `Tỷ lệ đi làm · ${p.working}/${p.working + p.notWorking}` },
     absent: { color: COLOR.absent, value: p.absent, label: 'Vắng không phép' },
     leave: { color: COLOR.leave, value: p.leave, label: 'Nghỉ phép' },
+    optional: { color: COLOR.optional, value: p.optional, label: OPTIONAL_LABEL },
     late: { color: COLOR.late, value: p.late, label: 'Đi muộn' },
   }
   const order: (keyof typeof rows)[] =
-    view === 'late' ? ['late', 'rate', 'absent', 'leave'] : view === 'notWorking' ? ['absent', 'leave', 'rate', 'late'] : ['rate', 'absent', 'leave', 'late']
-  const lead: (keyof typeof rows)[] = view === 'notWorking' ? ['absent', 'leave'] : [order[0]]
+    view === 'late'
+      ? ['late', 'rate', 'absent', 'leave', 'optional']
+      : view === 'notWorking'
+        ? ['absent', 'leave', 'optional', 'rate', 'late']
+        : ['rate', 'absent', 'leave', 'optional', 'late']
+  const lead: (keyof typeof rows)[] = view === 'notWorking' ? ['absent', 'leave', 'optional'] : [order[0]]
 
   return (
     <>

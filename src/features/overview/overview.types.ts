@@ -7,10 +7,11 @@ import type {
 } from '@/features/leave-requests/leave-requests.types'
 
 /**
- * Mỗi người một tình trạng trong ngày (cộng lại bằng sĩ số):
- * có mặt (có chấm công) → nghỉ phép → ngoài văn phòng → không có ca (Chủ nhật, part-time) → vắng.
+ * Mỗi người một tình trạng trong ngày (cộng lại bằng sĩ số, là người đang hoạt động):
+ * có mặt (có chấm công) → nghỉ phép → ngoài văn phòng → Chủ nhật (off) → không bắt buộc chấm (optional: part-time,
+ * admin / quản lý không chấm) → vắng.
  */
-export type DayStatus = 'present' | 'leave' | 'offsite' | 'absent' | 'off'
+export type DayStatus = 'present' | 'leave' | 'offsite' | 'absent' | 'optional' | 'off'
 export type DayPart = 'full' | 'morning' | 'afternoon'
 export type LateShift = 'morning' | 'afternoon' | 'evening'
 
@@ -99,6 +100,8 @@ export interface Overview {
     lateRequests: ShiftRequestItem[]
     late: LateItem[]
     absent: { person: OverviewPerson }[]
+    /** Không bắt buộc chấm công mà không chấm: part-time, hoặc admin / quản lý (`exempt`). */
+    optional: { person: OverviewPerson; reason: 'part_time' | 'exempt' }[]
     offsite: OffsiteItem[]
     earlyRequests: ShiftRequestItem[]
   }
@@ -169,6 +172,7 @@ export const COLOR = {
   notWorking: 'bg-rose-600',
   absent: 'bg-rose-600',
   leave: 'bg-sky-600',
+  optional: 'bg-slate-500 dark:bg-slate-400',
   late: 'bg-amber-600',
   request: 'bg-violet-600 dark:bg-violet-500',
 } as const
@@ -185,6 +189,8 @@ export function approvalLink({ type, email, id }: { type: LeaveRequestType; emai
   if (id) search.set('id', id)
   return `/leave-requests?${search}`
 }
+
+export const OPTIONAL_LABEL = 'Không bắt buộc chấm'
 
 /** Hôm nay người chưa chấm công chưa hẳn là vắng. */
 export function absentLabel(isToday: boolean): string {
@@ -241,16 +247,18 @@ export const WEEKDAY_LONG: Record<string, string> = {
 /**
  * Đi làm / không đi làm, dùng chung cho cả hai tab:
  * - đi làm = có chấm công + làm ngoài văn phòng;
- * - không đi làm = nghỉ phép + vắng không phép (hôm nay: chưa chấm công);
- * - người không có lịch (part-time không có ca, Chủ nhật) không thuộc bên nào.
+ * - không đi làm = nghỉ phép + vắng không phép (hôm nay: chưa chấm công) + không bắt buộc chấm (part-time, admin /
+ *   quản lý không chấm);
+ * - `scheduled` = đi làm + không đi làm = mọi người đang hoạt động; chỉ người không chấm công vào Chủ nhật là không
+ *   thuộc bên nào.
  */
 export function workSplit(s: StatusCounts): { working: number; notWorking: number; scheduled: number } {
   const working = s.present + s.offsite
-  const notWorking = s.leave + s.absent
+  const notWorking = s.leave + s.absent + s.optional
   return { working, notWorking, scheduled: working + notWorking }
 }
 
-/** % đi làm trên số người có lịch làm, một chữ số thập phân; null khi không ai có lịch. */
+/** % đi làm trên sĩ số (trừ người nghỉ Chủ nhật), một chữ số thập phân; null khi không ai phải đi làm. */
 export function attendanceRate(s: StatusCounts): number | null {
   const { working, scheduled } = workSplit(s)
   return scheduled > 0 ? Math.round((working / scheduled) * 1000) / 10 : null

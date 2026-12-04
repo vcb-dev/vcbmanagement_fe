@@ -18,7 +18,16 @@ const GROUP = cn(
   'bg-muted px-2.5 py-2 text-center text-xs leading-4 font-semibold tracking-wider text-foreground uppercase',
 )
 const SUB = 'block text-[11px] leading-4 font-normal text-muted-foreground'
-const CELL = cn(LINE_BOTTOM, LINE_RIGHT, 'px-2.5 py-1.5 text-center tabular-nums whitespace-nowrap')
+/** Dòng thoáng (đệm trên dưới 12px) để dễ dò theo hàng khi xem nhiều người một trang. */
+const ROW_Y = 'py-3'
+const CELL = cn(
+  LINE_BOTTOM,
+  LINE_RIGHT,
+  ROW_Y,
+  'px-2.5 text-center tabular-nums whitespace-nowrap transition-colors group-hover/row:bg-muted',
+)
+/** Tuần chưa tới: nền nhạt, để trống thay cho dấu gạch. */
+const FUTURE = 'bg-muted/40'
 const LAST = 'border-r-0'
 
 function Value({ value, warn, format = String }: { value: number; warn?: boolean; format?: (v: number) => string }) {
@@ -33,12 +42,15 @@ function Value({ value, warn, format = String }: { value: number; warn?: boolean
 export function WeeklySummaryTable({
   rows,
   weeks,
+  today,
   onSelectPerson,
 }: {
   rows: BoardRow[]
   weeks: WeekRange[]
+  today: string
   onSelectPerson: (row: BoardRow) => void
 }) {
+  const future = (w: WeekRange) => w.days[0] > today
   const computed = useMemo(
     () =>
       rows.map((row) => {
@@ -50,9 +62,9 @@ export function WeeklySummaryTable({
   )
 
   const weekHead = (w: WeekRange) => (
-    <th key={w.index} scope="col" className={cn(HEAD, 'min-w-16')}>
+    <th key={w.index} scope="col" className={cn(HEAD, 'min-w-16', future(w) && 'text-muted-foreground')}>
       Tuần {w.index + 1}
-      <span className={SUB}>{rangeLabel(w.days)}</span>
+      <span className={SUB}>{future(w) ? 'chưa tới' : rangeLabel(w.days)}</span>
     </th>
   )
 
@@ -93,22 +105,22 @@ export function WeeklySummaryTable({
         <tbody>
           {computed.map(({ row, perWeek, month }) => (
             <tr key={row.user.id} className="group/row">
-              <PersonCell person={row} className={cn(LINE_BOTTOM, PERSON_RIGHT)} onClick={() => onSelectPerson(row)} />
-              <DepartmentCell person={row} className={cn(LINE_BOTTOM, LINE_RIGHT)} />
+              <PersonCell person={row} className={cn(LINE_BOTTOM, PERSON_RIGHT, ROW_Y)} onClick={() => onSelectPerson(row)} />
+              <DepartmentCell person={row} className={cn(LINE_BOTTOM, LINE_RIGHT, ROW_Y, 'transition-colors group-hover/row:bg-muted')} />
               {perWeek.map((t, i) => (
-                <td key={i} className={CELL}>
-                  <Value value={t.workdays} format={formatWorkdays} />
+                <td key={i} className={cn(CELL, future(weeks[i]) && FUTURE)}>
+                  {!future(weeks[i]) && <Value value={t.workdays} format={formatWorkdays} />}
                 </td>
               ))}
-              <td className={cn(CELL, 'bg-primary/5 font-semibold text-primary')}>
+              <td className={cn(CELL, 'bg-primary/5 font-semibold text-primary group-hover/row:bg-primary/10')}>
                 <Value value={month.workdays} format={formatWorkdays} />
               </td>
               {perWeek.map((t, i) => (
-                <td key={i} className={CELL}>
-                  <Value value={t.missingCount} warn />
+                <td key={i} className={cn(CELL, future(weeks[i]) && FUTURE)}>
+                  {!future(weeks[i]) && <Value value={t.missingCount} warn />}
                 </td>
               ))}
-              <td className={cn(CELL, LAST)}>
+              <td className={cn(CELL, LAST, 'bg-amber-500/5 group-hover/row:bg-amber-500/10')}>
                 <Value value={month.missingCount} warn />
               </td>
             </tr>

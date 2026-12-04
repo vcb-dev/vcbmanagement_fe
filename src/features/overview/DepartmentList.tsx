@@ -5,8 +5,8 @@ import { EmptyState } from './overview-parts'
 import { absentLabel, departmentKey, pct, workSplit, type DepartmentRow } from './overview.types'
 
 /**
- * Bộ phận đi làm ít nhất (trên số người có lịch) lên đầu; bằng nhau thì bộ phận đông người trước. Bỏ bộ phận không ai
- * có lịch làm (chỉ có part-time không có ca, hoặc Chủ nhật không ai đi làm).
+ * Bộ phận đi làm ít nhất (trên số nhân sự) lên đầu; bằng nhau thì bộ phận đông người trước. Bỏ bộ phận không ai phải đi
+ * làm (Chủ nhật không ai đi làm).
  */
 function byWorking(rows: DepartmentRow[]): DepartmentRow[] {
   const share = (r: DepartmentRow) => {
@@ -17,7 +17,7 @@ function byWorking(rows: DepartmentRow[]): DepartmentRow[] {
 }
 
 /**
- * Từng bộ phận trong ngày: đi làm trên số người có lịch và số người chưa chấm công / vắng. Bấm một bộ phận để lọc
+ * Từng bộ phận trong ngày: đi làm trên số nhân sự và số người chưa chấm công / vắng. Bấm một bộ phận để lọc
  * danh sách người. Trên màn rộng thẻ cao bằng thẻ danh sách bên cạnh, phần danh sách tự cuộn.
  */
 export function DepartmentList({
@@ -37,10 +37,10 @@ export function DepartmentList({
     <Card className="min-w-0 xl:[contain:size]">
       <CardHeader>
         <CardTitle>Theo bộ phận</CardTitle>
-        <CardDescription>Đi làm trên số người có lịch, bộ phận thiếu người nhiều nhất ở trên.</CardDescription>
+        <CardDescription>Đi làm trên số nhân sự, bộ phận thiếu người nhiều nhất ở trên.</CardDescription>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col">
-        {sorted.length === 0 && <EmptyState icon={Building2} title="Không bộ phận nào có lịch làm ngày này" />}
+        {sorted.length === 0 && <EmptyState icon={Building2} title="Không bộ phận nào đi làm ngày này" />}
         <ul className="-mx-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-0.5">
           {sorted.map((row) => {
             const key = departmentKey(row)

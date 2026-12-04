@@ -3,7 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils'
 import { attendanceRate, minutesText, rateText, type MonthDepartmentRow } from './overview.types'
 
-/** Tỷ lệ đi làm thấp nhất lên đầu; bỏ bộ phận không ai có lịch làm (chỉ có part-time không có ca). */
+/** Tỷ lệ đi làm thấp nhất lên đầu; bỏ bộ phận không ai phải đi làm. */
 function byRate(rows: MonthDepartmentRow[]): (MonthDepartmentRow & { rate: number })[] {
   return rows
     .flatMap((r) => {
@@ -13,7 +13,10 @@ function byRate(rows: MonthDepartmentRow[]): (MonthDepartmentRow & { rate: numbe
     .sort((a, b) => a.rate - b.rate || b.people - a.people)
 }
 
-/** Từng bộ phận trong tháng: tỷ lệ đi làm (có thanh), lượt nghỉ phép, lượt vắng không phép, số lần đi muộn. */
+/**
+ * Từng bộ phận trong tháng: tỷ lệ đi làm (có thanh), lượt nghỉ phép, lượt vắng không phép, lượt không bắt buộc chấm
+ * (part-time, admin, quản lý không chấm), số lần đi muộn.
+ */
 export function MonthDepartments({ rows, className }: { rows: MonthDepartmentRow[]; className?: string }) {
   return (
     <Card className={cn('min-w-0 gap-2 pb-1', className)}>
@@ -30,6 +33,9 @@ export function MonthDepartments({ rows, className }: { rows: MonthDepartmentRow
               <TableHead className="w-[34%] min-w-44">Tỷ lệ đi làm</TableHead>
               <TableHead className="text-right">Nghỉ phép</TableHead>
               <TableHead className="text-right">Vắng</TableHead>
+              <TableHead className="text-right" title="Part-time, admin, quản lý không chấm công">
+                Không bắt buộc
+              </TableHead>
               <TableHead className="text-right">Đi muộn</TableHead>
             </TableRow>
           </TableHeader>
@@ -53,6 +59,7 @@ export function MonthDepartments({ rows, className }: { rows: MonthDepartmentRow
                   <TableCell className={cn('text-right tabular-nums', row.absent > 0 && 'font-medium text-rose-700 dark:text-rose-400')}>
                     {row.absent || <Zero />}
                   </TableCell>
+                  <TableCell className="text-right tabular-nums">{row.optional || <Zero />}</TableCell>
                   <TableCell className="text-right tabular-nums" title={row.lateMinutes ? `Tổng ${minutesText(row.lateMinutes)}` : undefined}>
                     {row.lateShifts ? `${row.lateShifts} lần` : <Zero />}
                   </TableCell>
