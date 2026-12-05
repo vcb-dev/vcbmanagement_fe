@@ -16,7 +16,7 @@ const CSRF_COOKIE = 'vcb_csrf'
 const CSRF_HEADER = 'X-CSRF-Token'
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 /** Các endpoint không có phiên trước đó → không cần CSRF, không refresh khi 401. */
-const NO_SESSION_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/csrf']
+const NO_SESSION_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/csrf', '/auth/google/handoff']
 
 /** JWT nằm trong cookie HttpOnly — JS không đọc/lưu token, chỉ cần gửi kèm cookie. */
 export const apiClient = axios.create({
