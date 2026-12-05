@@ -40,9 +40,10 @@ export function AppSidebar({ user }: { user: User }) {
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter((item) => {
-      if (item.roles && !item.roles.includes(user.role)) return false
-      if (item.emails && !item.emails.includes(user.email)) return false
-      return true
+      const roleOk = !item.roles || item.roles.includes(user.role)
+      const emailOk = !item.emails || item.emails.includes(user.email)
+      if (item.roles && item.emails) return roleOk || emailOk
+      return roleOk && emailOk
     }),
   })).filter((g) => g.items.length > 0)
 

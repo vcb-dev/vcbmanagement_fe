@@ -90,6 +90,7 @@ export const NAV_GROUPS: NavGroup[] = [
         url: '/live-monitor',
         icon: Radio,
         description: 'Theo dõi chấm công nhân sự Livestream, xác nhận hoặc huỷ công',
+        roles: MANAGER_ROLES,
         emails: ['tff1310@gmail.com'],
       },
       {
