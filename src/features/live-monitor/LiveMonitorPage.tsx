@@ -13,7 +13,7 @@ import { formatDate, formatDuration, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { NO_SCROLLBAR } from '@/lib/scroll'
-import type { LiveMonitorRow, LiveMonitorShift } from './live-monitor.types'
+import type { LiveMonitorRow } from './live-monitor.types'
 import { useLiveEdit, useLiveMonitor, useLiveReview } from './use-live-monitor'
 
 const SHIFT_LABEL: Record<string, string> = { morning: 'Sáng', afternoon: 'Chiều', evening: 'Tối' }
