@@ -18,8 +18,32 @@ export function useLiveReview() {
   return useMutation({
     mutationFn: async ({ attendanceId, status, note }: { attendanceId: string; status: LiveReviewStatus; note?: string }) =>
       (await apiClient.post(`/live-monitor/${attendanceId}/review`, { status, note })).data,
-    onSuccess: (_data, variables) => {
-      toast.success(variables.status === 'confirmed' ? 'Đã xác nhận' : 'Đã huỷ công')
+    onSuccess: () => {
+      toast.success('Đã từ chối (giữ nguyên)')
+      void qc.invalidateQueries({ queryKey: KEY })
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err)),
+  })
+}
+
+export interface EditShiftPayload {
+  attendanceId: string
+  morningInAt?: string | null
+  morningOutAt?: string | null
+  afternoonInAt?: string | null
+  afternoonOutAt?: string | null
+  eveningInAt?: string | null
+  eveningOutAt?: string | null
+  note?: string
+}
+
+export function useLiveEdit() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ attendanceId, ...body }: EditShiftPayload) =>
+      (await apiClient.patch(`/live-monitor/${attendanceId}/edit`, body)).data,
+    onSuccess: () => {
+      toast.success('Đã cập nhật giờ chấm công')
       void qc.invalidateQueries({ queryKey: KEY })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),

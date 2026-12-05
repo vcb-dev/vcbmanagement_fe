@@ -5,7 +5,7 @@ export interface LiveMonitorShift {
   workedMinutes: number | null
 }
 
-export type LiveReviewStatus = 'confirmed' | 'cancelled'
+export type LiveReviewStatus = 'confirmed' | 'cancelled' | 'edited'
 
 export interface LiveReview {
   id: string

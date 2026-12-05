@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Clock, Radio, Search, UserCheck, X } from 'lucide-react'
+import { Check, CircleAlert, Clock, Pencil, Radio, Save, Search, UserCheck, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { MonthNav } from '@/components/month-nav'
 import { PageContainer } from '@/components/page-container'
@@ -13,8 +13,8 @@ import { formatDate, formatDuration, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { NO_SCROLLBAR } from '@/lib/scroll'
-import type { LiveMonitorRow } from './live-monitor.types'
-import { useLiveMonitor, useLiveReview } from './use-live-monitor'
+import type { LiveMonitorRow, LiveMonitorShift } from './live-monitor.types'
+import { useLiveEdit, useLiveMonitor, useLiveReview } from './use-live-monitor'
 
 const SHIFT_LABEL: Record<string, string> = { morning: 'Sáng', afternoon: 'Chiều', evening: 'Tối' }
 const SHIFT_COLOR: Record<string, string> = {
@@ -35,6 +35,7 @@ export function LiveMonitorPage() {
   const [page, setPage] = useState(1)
   const query = useLiveMonitor(month)
   const review = useLiveReview()
+  const edit = useLiveEdit()
 
   const rows = query.data?.rows ?? []
 
@@ -138,7 +139,7 @@ export function LiveMonitorPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {byDate.get(date)!.map((row) => (
-                    <LiveCard key={row.attendanceId} row={row} review={review} />
+                    <LiveCard key={row.attendanceId} row={row} review={review} edit={edit} />
                   ))}
                 </div>
               </section>
@@ -170,32 +171,65 @@ function CountBadge({ count, warn }: { count: number; warn?: boolean }) {
   )
 }
 
-function LiveCard({ row, review }: { row: LiveMonitorRow; review: ReturnType<typeof useLiveReview> }) {
+function isoToHhmm(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const h = d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }).slice(0, 5)
+  return h
+}
+
+function LiveCard({ row, review, edit }: { row: LiveMonitorRow; review: ReturnType<typeof useLiveReview>; edit: ReturnType<typeof useLiveEdit> }) {
+  const [editing, setEditing] = useState(false)
+  const [times, setTimes] = useState<Record<string, { inAt: string; outAt: string }>>({})
+
   const isFlagged = row.flagged && !row.review
-  const isCancelled = row.review?.status === 'cancelled'
   const isConfirmed = row.review?.status === 'confirmed'
+  const isEdited = row.review?.status === 'edited'
+
+  const startEdit = () => {
+    const t: Record<string, { inAt: string; outAt: string }> = {}
+    for (const s of row.shifts) {
+      t[s.shift] = { inAt: isoToHhmm(s.inAt), outAt: isoToHhmm(s.outAt) }
+    }
+    setTimes(t)
+    setEditing(true)
+  }
+
+  const saveEdit = () => {
+    const payload: Record<string, string | null> = {}
+    for (const s of row.shifts) {
+      const t = times[s.shift]
+      if (t) {
+        payload[`${s.shift}InAt`] = t.inAt || null
+        payload[`${s.shift}OutAt`] = t.outAt || null
+      }
+    }
+    edit.mutate({ attendanceId: row.attendanceId, ...payload }, { onSuccess: () => setEditing(false) })
+  }
+
+  const updateTime = (shift: string, field: 'inAt' | 'outAt', value: string) => {
+    setTimes((prev) => ({ ...prev, [shift]: { ...prev[shift], [field]: value } }))
+  }
 
   return (
     <Card
       className={cn(
         'relative transition-shadow',
         isFlagged && 'ring-2 ring-red-400/50 dark:ring-red-500/40',
-        isCancelled && 'opacity-60',
-        isConfirmed && 'ring-2 ring-green-400/40 dark:ring-green-500/30',
+        isConfirmed && 'ring-2 ring-amber-400/40 dark:ring-amber-500/30',
+        isEdited && 'ring-2 ring-blue-400/40 dark:ring-blue-500/30',
       )}
     >
       <CardContent className="space-y-3 px-4 py-3">
-        {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className={cn('truncate font-medium', isCancelled && 'line-through')}>
+            <p className="truncate font-medium">
               {row.fullName ?? '(chưa có tên)'}
             </p>
           </div>
           <StatusBadge row={row} />
         </div>
 
-        {/* Shifts */}
         <div className="space-y-1.5">
           {row.shifts.length > 0 ? (
             row.shifts.map((shift) => (
@@ -203,16 +237,36 @@ function LiveCard({ row, review }: { row: LiveMonitorRow; review: ReturnType<typ
                 <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', SHIFT_COLOR[shift.shift])}>
                   {SHIFT_LABEL[shift.shift]}
                 </span>
-                <span className={cn('tabular-nums', !shift.inAt && 'text-destructive')}>
-                  {formatTime(shift.inAt)}
-                </span>
-                <span className="text-muted-foreground">→</span>
-                <span className={cn('tabular-nums', !shift.outAt && 'text-destructive')}>
-                  {formatTime(shift.outAt)}
-                </span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {shift.workedMinutes != null ? formatDuration(shift.workedMinutes) : '—'}
-                </span>
+                {editing ? (
+                  <>
+                    <input
+                      type="time"
+                      value={times[shift.shift]?.inAt ?? ''}
+                      onChange={(e) => updateTime(shift.shift, 'inAt', e.target.value)}
+                      className="h-7 w-[5.5rem] rounded border bg-background px-1.5 text-xs tabular-nums"
+                    />
+                    <span className="text-muted-foreground">→</span>
+                    <input
+                      type="time"
+                      value={times[shift.shift]?.outAt ?? ''}
+                      onChange={(e) => updateTime(shift.shift, 'outAt', e.target.value)}
+                      className="h-7 w-[5.5rem] rounded border bg-background px-1.5 text-xs tabular-nums"
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className={cn('tabular-nums', !shift.inAt && 'text-destructive')}>
+                      {formatTime(shift.inAt)}
+                    </span>
+                    <span className="text-muted-foreground">→</span>
+                    <span className={cn('tabular-nums', !shift.outAt && 'text-destructive')}>
+                      {formatTime(shift.outAt)}
+                    </span>
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      {shift.workedMinutes != null ? formatDuration(shift.workedMinutes) : '—'}
+                    </span>
+                  </>
+                )}
               </div>
             ))
           ) : (
@@ -220,7 +274,6 @@ function LiveCard({ row, review }: { row: LiveMonitorRow; review: ReturnType<typ
           )}
         </div>
 
-        {/* Summary + Actions */}
         <div className="flex items-center justify-between border-t pt-2.5">
           <div className="flex items-center gap-3 text-sm">
             <span className="flex items-center gap-1 text-muted-foreground">
@@ -238,28 +291,49 @@ function LiveCard({ row, review }: { row: LiveMonitorRow; review: ReturnType<typ
             </span>
           </div>
 
-          {(row.flagged || row.review) && (
+          {editing ? (
             <div className="flex items-center gap-1.5">
               <Button
                 size="sm"
-                variant={isConfirmed ? 'default' : 'outline'}
-                className={cn('h-7 gap-1 px-2 text-xs', isConfirmed && 'bg-green-600 hover:bg-green-700 dark:bg-green-700')}
-                disabled={review.isPending}
-                onClick={() => review.mutate({ attendanceId: row.attendanceId, status: 'confirmed' })}
+                variant="default"
+                className="h-7 gap-1 px-2 text-xs"
+                disabled={edit.isPending}
+                onClick={saveEdit}
               >
-                <Check className="size-3.5" /> Xác nhận
+                <Save className="size-3.5" /> Lưu
               </Button>
               <Button
                 size="sm"
-                variant={isCancelled ? 'destructive' : 'outline'}
+                variant="outline"
                 className="h-7 gap-1 px-2 text-xs"
-                disabled={review.isPending}
-                onClick={() => review.mutate({ attendanceId: row.attendanceId, status: 'cancelled' })}
+                disabled={edit.isPending}
+                onClick={() => setEditing(false)}
               >
-                <X className="size-3.5" /> Huỷ công
+                <X className="size-3.5" /> Huỷ
               </Button>
             </div>
-          )}
+          ) : (row.flagged || row.review) ? (
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="sm"
+                variant={isEdited ? 'default' : 'outline'}
+                className={cn('h-7 gap-1 px-2 text-xs', isEdited && 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-700')}
+                disabled={review.isPending || edit.isPending}
+                onClick={startEdit}
+              >
+                <Pencil className="size-3.5" /> Sửa
+              </Button>
+              <Button
+                size="sm"
+                variant={isConfirmed ? 'default' : 'outline'}
+                className={cn('h-7 gap-1 px-2 text-xs', isConfirmed && 'bg-amber-600 hover:bg-amber-700 dark:bg-amber-700')}
+                disabled={review.isPending || edit.isPending}
+                onClick={() => review.mutate({ attendanceId: row.attendanceId, status: 'confirmed' })}
+              >
+                <X className="size-3.5" /> Từ chối
+              </Button>
+            </div>
+          ) : null}
         </div>
       </CardContent>
     </Card>
@@ -267,10 +341,17 @@ function LiveCard({ row, review }: { row: LiveMonitorRow; review: ReturnType<typ
 }
 
 function StatusBadge({ row }: { row: LiveMonitorRow }) {
+  if (row.review?.status === 'edited') {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-400">
+        <Pencil className="size-3" /> Đã sửa
+      </span>
+    )
+  }
   if (row.review?.status === 'confirmed') {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-900/40 dark:text-green-400">
-        <Check className="size-3" /> Đã xác nhận
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
+        <X className="size-3" /> Đã từ chối
       </span>
     )
   }
@@ -284,7 +365,7 @@ function StatusBadge({ row }: { row: LiveMonitorRow }) {
   if (row.flagged) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-400">
-        <CircleAlert className="size-3" /> Cần xác nhận
+        <CircleAlert className="size-3" /> Cần xử lý
       </span>
     )
   }
