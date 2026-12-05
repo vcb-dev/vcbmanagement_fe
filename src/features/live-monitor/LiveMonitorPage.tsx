@@ -55,17 +55,20 @@ export function LiveMonitorPage() {
     return list
   }, [rows, tab, search])
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const safePage = Math.min(page, pageCount)
-  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+  const byDate = useMemo(() => {
+    const map = new Map<string, LiveMonitorRow[]>()
+    for (const r of filtered) {
+      const list = map.get(r.workDate) ?? []
+      list.push(r)
+      map.set(r.workDate, list)
+    }
+    return map
+  }, [filtered])
 
-  const byDate = new Map<string, LiveMonitorRow[]>()
-  for (const r of paged) {
-    const list = byDate.get(r.workDate) ?? []
-    list.push(r)
-    byDate.set(r.workDate, list)
-  }
-  const dates = [...byDate.keys()].sort().reverse()
+  const allDates = useMemo(() => [...byDate.keys()].sort().reverse(), [byDate])
+  const pageCount = Math.max(1, Math.ceil(allDates.length / PAGE_SIZE))
+  const safePage = Math.min(page, pageCount)
+  const dates = allDates.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   return (
     <PageContainer>
@@ -145,7 +148,7 @@ export function LiveMonitorPage() {
           {pageCount > 1 && (
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
-                Hiển thị {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} trong {filtered.length} dòng
+                Trang {safePage}/{pageCount} · {filtered.length} dòng · {allDates.length} ngày
               </span>
               <PaginationBar page={safePage} pageCount={pageCount} onChange={setPage} />
             </div>
