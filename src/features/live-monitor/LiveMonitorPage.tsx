@@ -195,7 +195,7 @@ function LiveCard({ row, review, edit }: { row: LiveMonitorRow; review: ReturnTy
     setEditing(true)
   }
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     const payload: Record<string, string | null> = {}
     for (const s of row.shifts) {
       const t = times[s.shift]
@@ -204,7 +204,8 @@ function LiveCard({ row, review, edit }: { row: LiveMonitorRow; review: ReturnTy
         payload[`${s.shift}OutAt`] = t.outAt || null
       }
     }
-    edit.mutate({ attendanceId: row.attendanceId, ...payload }, { onSuccess: () => setEditing(false) })
+    await edit.mutateAsync({ attendanceId: row.attendanceId, ...payload })
+    setEditing(false)
   }
 
   const updateTime = (shift: string, field: 'inAt' | 'outAt', value: string) => {
@@ -298,7 +299,7 @@ function LiveCard({ row, review, edit }: { row: LiveMonitorRow; review: ReturnTy
                 variant="default"
                 className="h-7 gap-1 px-2 text-xs"
                 disabled={edit.isPending}
-                onClick={saveEdit}
+                onClick={() => void saveEdit()}
               >
                 <Save className="size-3.5" /> Lưu
               </Button>

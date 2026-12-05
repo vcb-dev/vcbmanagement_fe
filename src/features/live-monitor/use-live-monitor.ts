@@ -42,9 +42,9 @@ export function useLiveEdit() {
   return useMutation({
     mutationFn: async ({ attendanceId, ...body }: EditShiftPayload) =>
       (await apiClient.patch(`/live-monitor/${attendanceId}/edit`, body)).data,
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success('Đã cập nhật giờ chấm công')
-      void qc.invalidateQueries({ queryKey: KEY })
+      await qc.invalidateQueries({ queryKey: KEY })
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
