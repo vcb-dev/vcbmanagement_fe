@@ -204,9 +204,11 @@ function fullTimeShift(
  * Công máy của một ngày, cùng cách tính với BE: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công,
  * tối đa 1,5 công / ngày. Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
  */
-export function machineWorkdays(record: DayRecord, workedMinutes?: number | null): number {
-  if (workedMinutes != null && workedMinutes >= 0) {
-    return Math.floor(workedMinutes / 240)
+export function machineWorkdays(record: DayRecord, canPickShift?: boolean): number {
+  if (canPickShift) {
+    const shiftOk = (s: DayShift | null | undefined) =>
+      s?.workedMinutes != null && s.workedMinutes >= 240 ? 1 : 0
+    return shiftOk(record.morning) + shiftOk(record.afternoon) + shiftOk(record.evening)
   }
   const half = (s: DayShift | null | undefined) => (s && (s.inAt || s.outAt) ? 0.5 : 0)
   return Math.min(1.5, half(record.morning) + half(record.afternoon) + half(record.evening))
@@ -321,7 +323,7 @@ export function fullTimeLedger(
       workedMinutes: record?.workedMinutes ?? null,
       workdays:
         record || covered
-          ? Math.min(1.5, (record ? machineWorkdays(record, schedule.canPickShift ? (record.workedMinutes ?? null) : null) : 0) + covered * 0.5)
+          ? Math.min(1.5, (record ? machineWorkdays(record, schedule.canPickShift) : 0) + covered * 0.5)
           : !isToday && !dayOff
             ? 0
             : null,
