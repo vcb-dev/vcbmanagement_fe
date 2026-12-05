@@ -39,7 +39,11 @@ export function AppSidebar({ user }: { user: User }) {
   const { data: feedbackCounts } = useFeedbackCounts(isManagerOrAdmin)
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((item) => !item.roles || item.roles.includes(user.role)),
+    items: g.items.filter((item) => {
+      if (item.roles && !item.roles.includes(user.role)) return false
+      if (item.emails && !item.emails.includes(user.email)) return false
+      return true
+    }),
   })).filter((g) => g.items.length > 0)
 
   return (
