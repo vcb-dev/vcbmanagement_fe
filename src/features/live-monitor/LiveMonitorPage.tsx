@@ -1,11 +1,10 @@
-import { Check, CircleAlert, Clock, Pencil, Radio, Save, Search, UserCheck, X } from 'lucide-react'
+import { Check, CircleAlert, Clock, Pencil, Radio, Save, Search, UserCheck, Users, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { MonthNav } from '@/components/month-nav'
 import { PageContainer } from '@/components/page-container'
 import { PageHeader } from '@/components/page-header'
 import { PaginationBar } from '@/components/pagination-bar'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -39,10 +38,12 @@ export function LiveMonitorPage() {
 
   const rows = query.data?.rows ?? []
 
-  const counts = useMemo(() => {
+  const stats = useMemo(() => {
     const flagged = rows.filter((r) => r.flagged && !r.review).length
     const reviewed = rows.filter((r) => !!r.review).length
-    return { all: rows.length, flagged, reviewed }
+    const totalWorkdays = rows.reduce((s, r) => s + r.workdays, 0)
+    const uniqueUsers = new Set(rows.map((r) => r.userId)).size
+    return { all: rows.length, flagged, reviewed, totalWorkdays, uniqueUsers }
   }, [rows])
 
   const filtered = useMemo(() => {
@@ -75,24 +76,34 @@ export function LiveMonitorPage() {
     <PageContainer>
       <PageHeader
         title="Theo dõi Livestream"
-        description="Ca về sớm hoặc không đủ công hiển thị đỏ. Xác nhận hoặc huỷ công cho từng ca."
+        description="Quản lý chấm công đội Livestream. Sửa giờ hoặc từ chối cho từng ca."
         actions={<MonthNav month={month} max={currentMonth()} onChange={(m) => { setPage(1); setMonth(m) }} />}
       />
+
+      {/* Stats bar */}
+      {!query.isPending && rows.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <StatCard icon={Users} label="Nhân sự" value={stats.uniqueUsers} />
+          <StatCard icon={Clock} label="Tổng ca" value={stats.all} />
+          <StatCard icon={CircleAlert} label="Cần xử lý" value={stats.flagged} variant={stats.flagged > 0 ? 'warn' : undefined} />
+          <StatCard icon={Check} label="Đã xử lý" value={stats.reviewed} variant={stats.reviewed > 0 ? 'success' : undefined} />
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={tab} onValueChange={(v) => { setTab(v as StatusTab); setPage(1) }} className="max-w-full min-w-0">
           <TabsList className={cn('h-9 max-w-full justify-start overflow-x-auto', NO_SCROLLBAR)}>
             <TabsTrigger value="all" className="gap-1.5 text-xs">
               Tất cả
-              <CountBadge count={counts.all} />
+              <CountBadge count={stats.all} />
             </TabsTrigger>
             <TabsTrigger value="flagged" className="gap-1.5 text-xs">
-              Cần xác nhận
-              <CountBadge count={counts.flagged} warn={counts.flagged > 0} />
+              Cần xử lý
+              <CountBadge count={stats.flagged} warn={stats.flagged > 0} />
             </TabsTrigger>
             <TabsTrigger value="reviewed" className="gap-1.5 text-xs">
               Đã xử lý
-              <CountBadge count={counts.reviewed} />
+              <CountBadge count={stats.reviewed} />
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -109,9 +120,9 @@ export function LiveMonitorPage() {
       </div>
 
       {query.isPending ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-44 w-full rounded-xl" />
+        <div className="space-y-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-xl" />
           ))}
         </div>
       ) : query.isError ? (
@@ -129,27 +140,29 @@ export function LiveMonitorPage() {
         </div>
       ) : (
         <>
-          <div className="space-y-5">
-            {dates.map((date) => (
-              <section key={date}>
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="h-px flex-1 bg-border" />
-                  <span className="text-xs font-medium text-muted-foreground">{formatDate(date)}</span>
-                  <div className="h-px flex-1 bg-border" />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {byDate.get(date)!.map((row) => (
-                    <LiveCard key={row.attendanceId} row={row} review={review} edit={edit} />
-                  ))}
-                </div>
-              </section>
-            ))}
+          <div className="space-y-4">
+            {dates.map((date) => {
+              const dateRows = byDate.get(date)!
+              return (
+                <section key={date} className="overflow-hidden rounded-xl border bg-muted/30">
+                  <div className="flex items-center justify-between border-b bg-muted/50 px-4 py-2">
+                    <span className="text-sm font-semibold">{formatDate(date)}</span>
+                    <span className="text-xs text-muted-foreground">{dateRows.length} ca</span>
+                  </div>
+                  <div className="divide-y">
+                    {dateRows.map((row) => (
+                      <LiveRow key={row.attendanceId} row={row} review={review} edit={edit} />
+                    ))}
+                  </div>
+                </section>
+              )
+            })}
           </div>
 
           {pageCount > 1 && (
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
-                Trang {safePage}/{pageCount} · {filtered.length} dòng · {allDates.length} ngày
+                Trang {safePage}/{pageCount} · {filtered.length} ca · {allDates.length} ngày
               </span>
               <PaginationBar page={safePage} pageCount={pageCount} onChange={setPage} />
             </div>
@@ -160,11 +173,40 @@ export function LiveMonitorPage() {
   )
 }
 
+function StatCard({ icon: Icon, label, value, variant }: {
+  icon: typeof Users
+  label: string
+  value: number
+  variant?: 'warn' | 'success'
+}) {
+  return (
+    <div className={cn(
+      'flex items-center gap-3 rounded-xl border px-4 py-3',
+      variant === 'warn' && 'border-red-200 bg-red-50/50 dark:border-red-900/50 dark:bg-red-950/20',
+      variant === 'success' && 'border-green-200 bg-green-50/50 dark:border-green-900/50 dark:bg-green-950/20',
+      !variant && 'bg-card',
+    )}>
+      <div className={cn(
+        'flex size-9 items-center justify-center rounded-lg',
+        variant === 'warn' ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400'
+          : variant === 'success' ? 'bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-400'
+          : 'bg-muted text-muted-foreground',
+      )}>
+        <Icon className="size-4" />
+      </div>
+      <div>
+        <p className="text-xl font-bold tabular-nums leading-tight">{value}</p>
+        <p className="text-[11px] text-muted-foreground">{label}</p>
+      </div>
+    </div>
+  )
+}
+
 function CountBadge({ count, warn }: { count: number; warn?: boolean }) {
   return (
     <span className={cn(
       'rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums',
-      warn ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400' : 'bg-muted-foreground/10 text-muted-foreground',
+      warn ? 'bg-red-500/15 text-red-700 dark:text-red-400' : 'bg-muted-foreground/10 text-muted-foreground',
     )}>
       {count}
     </span>
@@ -174,11 +216,10 @@ function CountBadge({ count, warn }: { count: number; warn?: boolean }) {
 function isoToHhmm(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
-  const h = d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }).slice(0, 5)
-  return h
+  return d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }).slice(0, 5)
 }
 
-function LiveCard({ row, review, edit }: { row: LiveMonitorRow; review: ReturnType<typeof useLiveReview>; edit: ReturnType<typeof useLiveEdit> }) {
+function LiveRow({ row, review, edit }: { row: LiveMonitorRow; review: ReturnType<typeof useLiveReview>; edit: ReturnType<typeof useLiveEdit> }) {
   const [editing, setEditing] = useState(false)
   const [times, setTimes] = useState<Record<string, { inAt: string; outAt: string }>>({})
 
@@ -213,166 +254,157 @@ function LiveCard({ row, review, edit }: { row: LiveMonitorRow; review: ReturnTy
   }
 
   return (
-    <Card
-      className={cn(
-        'relative transition-shadow',
-        isFlagged && 'ring-2 ring-red-400/50 dark:ring-red-500/40',
-        isConfirmed && 'ring-2 ring-amber-400/40 dark:ring-amber-500/30',
-        isEdited && 'ring-2 ring-blue-400/40 dark:ring-blue-500/30',
-      )}
-    >
-      <CardContent className="space-y-3 px-4 py-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">
-              {row.fullName ?? '(chưa có tên)'}
-            </p>
-          </div>
+    <div className={cn(
+      'flex flex-col gap-2 px-4 py-3 transition-colors sm:flex-row sm:items-center sm:gap-4',
+      isFlagged && 'bg-red-50/60 dark:bg-red-950/10',
+      isConfirmed && 'bg-amber-50/40 dark:bg-amber-950/10',
+      isEdited && 'bg-blue-50/40 dark:bg-blue-950/10',
+      !isFlagged && !isConfirmed && !isEdited && !row.flagged && 'bg-card',
+    )}>
+      {/* Name + Status */}
+      <div className="flex min-w-0 items-center gap-2 sm:w-44 sm:shrink-0">
+        <div className={cn(
+          'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+          isFlagged ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'
+            : isEdited ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400'
+            : isConfirmed ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'
+            : 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+        )}>
+          {(row.fullName ?? '?')[0]}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{row.fullName ?? '(chưa có tên)'}</p>
           <StatusBadge row={row} />
         </div>
+      </div>
 
-        <div className="space-y-1.5">
-          {row.shifts.length > 0 ? (
-            row.shifts.map((shift) => (
-              <div key={shift.shift} className="flex items-center gap-2 text-sm">
-                <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', SHIFT_COLOR[shift.shift])}>
-                  {SHIFT_LABEL[shift.shift]}
+      {/* Shifts */}
+      <div className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+        {row.shifts.map((shift) => (
+          <div key={shift.shift} className="flex items-center gap-1.5 text-sm">
+            <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', SHIFT_COLOR[shift.shift])}>
+              {SHIFT_LABEL[shift.shift]}
+            </span>
+            {editing ? (
+              <>
+                <input
+                  type="time"
+                  value={times[shift.shift]?.inAt ?? ''}
+                  onChange={(e) => updateTime(shift.shift, 'inAt', e.target.value)}
+                  className="h-6 w-20 rounded border bg-background px-1 text-xs tabular-nums"
+                />
+                <span className="text-muted-foreground">→</span>
+                <input
+                  type="time"
+                  value={times[shift.shift]?.outAt ?? ''}
+                  onChange={(e) => updateTime(shift.shift, 'outAt', e.target.value)}
+                  className="h-6 w-20 rounded border bg-background px-1 text-xs tabular-nums"
+                />
+              </>
+            ) : (
+              <>
+                <span className={cn('tabular-nums text-xs', !shift.inAt && 'text-destructive')}>
+                  {formatTime(shift.inAt)}
                 </span>
-                {editing ? (
-                  <>
-                    <input
-                      type="time"
-                      value={times[shift.shift]?.inAt ?? ''}
-                      onChange={(e) => updateTime(shift.shift, 'inAt', e.target.value)}
-                      className="h-7 w-[5.5rem] rounded border bg-background px-1.5 text-xs tabular-nums"
-                    />
-                    <span className="text-muted-foreground">→</span>
-                    <input
-                      type="time"
-                      value={times[shift.shift]?.outAt ?? ''}
-                      onChange={(e) => updateTime(shift.shift, 'outAt', e.target.value)}
-                      className="h-7 w-[5.5rem] rounded border bg-background px-1.5 text-xs tabular-nums"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <span className={cn('tabular-nums', !shift.inAt && 'text-destructive')}>
-                      {formatTime(shift.inAt)}
-                    </span>
-                    <span className="text-muted-foreground">→</span>
-                    <span className={cn('tabular-nums', !shift.outAt && 'text-destructive')}>
-                      {formatTime(shift.outAt)}
-                    </span>
-                    <span className="ml-auto text-xs text-muted-foreground">
-                      {shift.workedMinutes != null ? formatDuration(shift.workedMinutes) : '—'}
-                    </span>
-                  </>
-                )}
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">Không có giờ chấm</p>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between border-t pt-2.5">
-          <div className="flex items-center gap-3 text-sm">
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <Clock className="size-3.5" />
-              <span className="font-medium text-foreground">{formatDuration(row.totalMinutes)}</span>
-            </span>
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <UserCheck className="size-3.5" />
-              <span className={cn(
-                'font-semibold tabular-nums',
-                row.workdays >= 1 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400',
-              )}>
-                {row.workdays} công
-              </span>
-            </span>
+                <span className="text-xs text-muted-foreground">→</span>
+                <span className={cn('tabular-nums text-xs', !shift.outAt && 'text-destructive')}>
+                  {formatTime(shift.outAt)}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  ({shift.workedMinutes != null ? formatDuration(shift.workedMinutes) : '—'})
+                </span>
+              </>
+            )}
           </div>
+        ))}
+      </div>
 
-          {editing ? (
-            <div className="flex items-center gap-1.5">
-              <Button
-                size="sm"
-                variant="default"
-                className="h-7 gap-1 px-2 text-xs"
-                disabled={edit.isPending}
-                onClick={() => void saveEdit()}
-              >
-                <Save className="size-3.5" /> Lưu
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 gap-1 px-2 text-xs"
-                disabled={edit.isPending}
-                onClick={() => setEditing(false)}
-              >
-                <X className="size-3.5" /> Huỷ
-              </Button>
-            </div>
-          ) : (row.flagged || row.review) ? (
-            <div className="flex items-center gap-1.5">
-              <Button
-                size="sm"
-                variant={isEdited ? 'default' : 'outline'}
-                className={cn('h-7 gap-1 px-2 text-xs', isEdited && 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-700')}
-                disabled={review.isPending || edit.isPending}
-                onClick={startEdit}
-              >
-                <Pencil className="size-3.5" /> Sửa
-              </Button>
-              <Button
-                size="sm"
-                variant={isConfirmed ? 'default' : 'outline'}
-                className={cn('h-7 gap-1 px-2 text-xs', isConfirmed && 'bg-amber-600 hover:bg-amber-700 dark:bg-amber-700')}
-                disabled={review.isPending || edit.isPending}
-                onClick={() => review.mutate({ attendanceId: row.attendanceId, status: 'confirmed' })}
-              >
-                <X className="size-3.5" /> Từ chối
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </CardContent>
-    </Card>
+      {/* Summary */}
+      <div className="flex items-center gap-3 text-sm sm:w-28 sm:shrink-0 sm:justify-end">
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <Clock className="size-3" />
+          <span className="text-xs font-medium text-foreground">{formatDuration(row.totalMinutes)}</span>
+        </span>
+        <span className={cn(
+          'text-xs font-bold tabular-nums',
+          row.workdays >= 1 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400',
+        )}>
+          {row.workdays} công
+        </span>
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-1.5 sm:w-36 sm:shrink-0 sm:justify-end">
+        {editing ? (
+          <>
+            <Button
+              size="sm"
+              variant="default"
+              className="h-7 gap-1 px-2.5 text-xs"
+              disabled={edit.isPending}
+              onClick={() => void saveEdit()}
+            >
+              <Save className="size-3" /> Lưu
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-xs"
+              disabled={edit.isPending}
+              onClick={() => setEditing(false)}
+            >
+              Huỷ
+            </Button>
+          </>
+        ) : (row.flagged || row.review) ? (
+          <>
+            <Button
+              size="sm"
+              variant={isEdited ? 'default' : 'outline'}
+              className={cn('h-7 gap-1 px-2.5 text-xs', isEdited && 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-700')}
+              disabled={review.isPending || edit.isPending}
+              onClick={startEdit}
+            >
+              <Pencil className="size-3" /> Sửa
+            </Button>
+            <Button
+              size="sm"
+              variant={isConfirmed ? 'default' : 'outline'}
+              className={cn('h-7 gap-1 px-2.5 text-xs', isConfirmed && 'bg-amber-600 hover:bg-amber-700 dark:bg-amber-700')}
+              disabled={review.isPending || edit.isPending}
+              onClick={() => review.mutate({ attendanceId: row.attendanceId, status: 'confirmed' })}
+            >
+              <X className="size-3" /> Từ chối
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
 function StatusBadge({ row }: { row: LiveMonitorRow }) {
   if (row.review?.status === 'edited') {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-400">
-        <Pencil className="size-3" /> Đã sửa
-      </span>
+      <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400">Đã sửa</span>
     )
   }
   if (row.review?.status === 'confirmed') {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
-        <X className="size-3" /> Đã từ chối
-      </span>
+      <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">Đã từ chối</span>
     )
   }
   if (row.review?.status === 'cancelled') {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-400">
-        <X className="size-3" /> Đã huỷ
-      </span>
+      <span className="text-[11px] font-medium text-red-600 dark:text-red-400">Đã huỷ</span>
     )
   }
   if (row.flagged) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-400">
-        <CircleAlert className="size-3" /> Cần xử lý
-      </span>
+      <span className="text-[11px] font-medium text-red-600 dark:text-red-400">Cần xử lý</span>
     )
   }
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-100/60 px-2 py-0.5 text-[11px] font-medium text-green-700/80 dark:bg-green-900/20 dark:text-green-400/70">
-      <Check className="size-3" /> Đủ công
-    </span>
+    <span className="text-[11px] font-medium text-green-600 dark:text-green-400">Đủ công</span>
   )
 }
