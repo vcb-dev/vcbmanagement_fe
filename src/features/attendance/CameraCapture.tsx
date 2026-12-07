@@ -1,26 +1,13 @@
-import { CameraOff, Eye, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
+import { CameraOff, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { apiClient } from '@/lib/api-client'
 import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
 
-/** Phát hiện head motion (quay / nghiêng đầu nhẹ) để tự chụp — chống giơ ảnh / màn hình tĩnh.
- *  AI trả vị trí mũi trong face box (nose_x/nose_y chuẩn hoá). Sample nhanh 130ms. */
-const MOTION_SAMPLE_MS = 130
-const MOTION_ALERT_AFTER_MS = 6000
-const MOTION_SAMPLE_WIDTH = 480
-const MOTION_SAMPLE_QUALITY = 0.5
-/** Trigger ngay khi 2 sample liên tiếp có nose dịch ngang > 5% hoặc dọc > 4% face box.
- *  Cửa sổ 6 sample để khi quay chậm vẫn cộng dồn delta. */
-const MOTION_WINDOW = 6
-const MOTION_MIN_SAMPLES = 2
-const MOTION_DX_THRESHOLD = 0.05
-const MOTION_DY_THRESHOLD = 0.04
-/** 2 request song song: user quay xong về giữa → sample cũ đang bay cũng kịp trả → trigger sớm. */
-const MOTION_MAX_INFLIGHT = 2
+/** Thời gian đếm ngược (giây) trước khi tự động chụp ảnh. */
+const AUTO_CAPTURE_SECONDS = 3
 
 /** Đủ nét để nhận mặt và nền văn phòng; ~300–600KB, dưới giới hạn 2MB của server. */
 const MAX_WIDTH = 1280
@@ -58,18 +45,18 @@ export function CameraCapture({
   const previewUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
   const mirrored = facing === 'user'
 
-  // Đếm ngược 3s trước khi bắt đầu detect motion.
   const [countdown, setCountdown] = useState<number | null>(null)
-  // Head-motion liveness: hint "quay nhẹ đầu" khi mở camera, auto capture khi phát hiện motion.
-  const [blinkHint, setBlinkHint] = useState<'waiting' | 'hurry' | null>(null)
   const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
+  useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
 
   const stop = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     const video = videoRef.current
     if (video) video.srcObject = null
+    setCountdown(null)
   }
 
   useEffect(() => stop, [])
@@ -84,102 +71,42 @@ export function CameraCapture({
     return () => document.removeEventListener('visibilitychange', replay)
   }, [state])
 
-  // Đếm ngược 3s khi camera vừa mở — cho người dùng chuẩn bị.
+  // Đếm ngược 3s khi camera vừa mở rồi tự động chụp — model BE/AI kiểm tra ảnh thật hay màn hình.
   useEffect(() => {
-    if (state !== 'live' || previewUrl) {
-      setCountdown(null)
-      return
-    }
+    if (state !== 'live' || previewUrl) return
     let cancelled = false
-    setCountdown(3)
+    const t0 = window.setTimeout(() => !cancelled && setCountdown(AUTO_CAPTURE_SECONDS), 0)
     const t1 = window.setTimeout(() => !cancelled && setCountdown(2), 1000)
     const t2 = window.setTimeout(() => !cancelled && setCountdown(1), 2000)
-    const t3 = window.setTimeout(() => !cancelled && setCountdown(null), 3000)
+    const t3 = window.setTimeout(() => {
+      if (cancelled) return
+      setCountdown(null)
+      const video = videoRef.current
+      if (!video) return
+      void videoToJpeg(video, MAX_WIDTH, JPEG_QUALITY)
+        .then((blob) => {
+          if (cancelled) return
+          stop()
+          setState('idle')
+          onChangeRef.current(blob)
+        })
+        .catch(() => {
+          if (cancelled) return
+          stop()
+          const msg = 'Không lấy được ảnh. Hãy mở lại camera.'
+          setError(msg)
+          toast.error(msg)
+          setState('error')
+        })
+    }, AUTO_CAPTURE_SECONDS * 1000)
     return () => {
       cancelled = true
+      clearTimeout(t0)
       clearTimeout(t1)
       clearTimeout(t2)
       clearTimeout(t3)
     }
   }, [state, previewUrl])
-
-  // Head-motion liveness: mỗi MOTION_SAMPLE_MS gửi 1 frame nhỏ lên BE lấy vị trí mũi trong face box.
-  // Track history; nếu trong MOTION_WINDOW sample mũi dịch ngang > MOTION_DX_THRESHOLD (hoặc dọc
-  // > MOTION_DY_THRESHOLD) → user có quay/nghiêng đầu → auto capture. Ảnh / màn hình tĩnh thì
-  // mũi đứng yên nên không trigger.
-  useEffect(() => {
-    if (state !== 'live' || previewUrl || countdown !== null) {
-      setBlinkHint(null)
-      return
-    }
-    let cancelled = false
-    let inflight = 0
-    const history: { x: number; y: number }[] = []
-    const startedAt = Date.now()
-    setBlinkHint('waiting')
-
-    const capture = async () => {
-      const video = videoRef.current
-      if (!video) return
-      try {
-        const blob = await videoToJpeg(video, MAX_WIDTH, JPEG_QUALITY)
-        if (!blob) return
-        stop()
-        setState('idle')
-        setBlinkHint(null)
-        onChangeRef.current(blob)
-      } catch {
-        // ignore
-      }
-    }
-
-    const tick = async () => {
-      if (cancelled) return
-      const video = videoRef.current
-      if (!video || !video.videoWidth || inflight >= MOTION_MAX_INFLIGHT) return
-      inflight++
-      try {
-        const sample = await videoToJpeg(video, MOTION_SAMPLE_WIDTH, MOTION_SAMPLE_QUALITY)
-        if (sample) {
-          const form = new FormData()
-          form.append('photo', sample, 'frame.jpg')
-          const res = await apiClient.post<{
-            data: { faces: number; nose_x: number | null; nose_y: number | null }
-          }>('/attendance/eye-state', form)
-          const nx = res.data?.data?.nose_x
-          const ny = res.data?.data?.nose_y
-          if (typeof nx === 'number' && typeof ny === 'number' && !cancelled) {
-            history.push({ x: nx, y: ny })
-            if (history.length > MOTION_WINDOW) history.shift()
-            if (history.length >= MOTION_MIN_SAMPLES) {
-              const xs = history.map((p) => p.x)
-              const ys = history.map((p) => p.y)
-              const dx = Math.max(...xs) - Math.min(...xs)
-              const dy = Math.max(...ys) - Math.min(...ys)
-              if (dx > MOTION_DX_THRESHOLD || dy > MOTION_DY_THRESHOLD) {
-                if (!cancelled) await capture()
-                return
-              }
-            }
-          }
-        }
-        if (!cancelled && blinkHint === 'waiting' && Date.now() - startedAt > MOTION_ALERT_AFTER_MS) {
-          setBlinkHint('hurry')
-        }
-      } catch {
-        // bỏ qua lỗi lẻ (mất mạng, API chậm) — chu kỳ tới thử lại
-      } finally {
-        inflight--
-      }
-    }
-
-    const id = window.setInterval(tick, MOTION_SAMPLE_MS)
-    return () => {
-      cancelled = true
-      window.clearInterval(id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, previewUrl, countdown])
 
   useEffect(() => {
     if (!previewUrl) return
@@ -272,18 +199,7 @@ export function CameraCapture({
                 {countdown !== null && (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                     <span className="text-7xl font-bold tabular-nums text-white drop-shadow-lg">{countdown}</span>
-                    <span className="mt-2 text-sm font-medium text-white/90 drop-shadow">Chuẩn bị…</span>
-                  </div>
-                )}
-                {blinkHint && !countdown && (
-                  <div
-                    className={cn(
-                      'pointer-events-none absolute right-0 bottom-3 left-0 mx-auto flex max-w-[min(90%,22rem)] items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-white shadow-lg',
-                      blinkHint === 'hurry' ? 'bg-amber-600/90' : 'bg-black/60',
-                    )}
-                  >
-                    <Eye className="size-4 animate-pulse" />
-                    {blinkHint === 'hurry' ? 'Hãy quay nhẹ đầu sang trái hoặc phải' : 'Quay nhẹ đầu để tự động chấm công'}
+                    <span className="mt-2 text-sm font-medium text-white/90 drop-shadow">Nhìn thẳng, tự động chụp…</span>
                   </div>
                 )}
                 <Button
