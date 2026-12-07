@@ -60,6 +60,7 @@ export interface WorkSchedule {
   afternoonStart: string
   afternoonEnd: string
   evening: { start: string; end: string } | null
+  saturdayEnd?: string | null
   canPickShift?: boolean
 }
 

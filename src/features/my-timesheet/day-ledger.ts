@@ -204,11 +204,21 @@ function fullTimeShift(
  * Công máy của một ngày, cùng cách tính với BE: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công,
  * tối đa 1,5 công / ngày. Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
  */
-export function machineWorkdays(record: DayRecord, canPickShift?: boolean): number {
-  if (canPickShift) {
-    const shiftOk = (s: DayShift | null | undefined) =>
-      s?.workedMinutes != null && s.workedMinutes >= 240 ? 1 : 0
-    return shiftOk(record.morning) + shiftOk(record.afternoon) + shiftOk(record.evening)
+export function machineWorkdays(record: DayRecord, schedule?: { canPickShift?: boolean; saturdayEnd?: string | null; morningStart: string; afternoonStart: string; evening?: { start: string } | null }): number {
+  if (schedule?.canPickShift) {
+    const isSaturday = new Date(record.workDate + 'T00:00:00Z').getUTCDay() === 6
+    const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+    const shiftThreshold = (shiftStart: string | undefined) => {
+      if (!isSaturday || !schedule.saturdayEnd || !shiftStart) return 240
+      const satEnd = toMin(schedule.saturdayEnd)
+      const start = toMin(shiftStart) + 15
+      return start >= satEnd ? 240 : Math.max(0, satEnd - start)
+    }
+    const shiftOk = (s: DayShift | null | undefined, threshold = 240) =>
+      s?.workedMinutes != null && s.workedMinutes >= threshold ? 1 : 0
+    return shiftOk(record.morning, shiftThreshold(schedule.morningStart))
+      + shiftOk(record.afternoon, shiftThreshold(schedule.afternoonStart))
+      + shiftOk(record.evening, shiftThreshold(schedule.evening?.start))
   }
   const half = (s: DayShift | null | undefined) => (s && (s.inAt || s.outAt) ? 0.5 : 0)
   return Math.min(1.5, half(record.morning) + half(record.afternoon) + half(record.evening))
@@ -323,7 +333,7 @@ export function fullTimeLedger(
       workedMinutes: record?.workedMinutes ?? null,
       workdays:
         record || covered
-          ? Math.min(1.5, (record ? machineWorkdays(record, schedule.canPickShift) : 0) + covered * 0.5)
+          ? Math.min(1.5, (record ? machineWorkdays(record, schedule) : 0) + covered * 0.5)
           : !isToday && !dayOff
             ? 0
             : null,

@@ -61,6 +61,14 @@ export function DepartmentCard({
             </p>
           </div>
         )}
+        {d.saturdayEnd && (
+          <div className="col-span-2 rounded-lg bg-muted/50 px-3 py-2">
+            <p className="text-xs text-muted-foreground">Thứ 7</p>
+            <p className="font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+              Về lúc {d.saturdayEnd}
+            </p>
+          </div>
+        )}
       </div>
 
       <div aria-hidden="true">
