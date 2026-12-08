@@ -1,4 +1,5 @@
-import { ArrowRight, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { ArrowRight, ChevronRight, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { BrandMark } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -25,12 +26,12 @@ import { useFeedbackCounts } from '@/features/feedbacks/use-feedbacks'
 import { formatTime } from '@/lib/format'
 import { SELF_SERVICE_ROLES, isManagerRole } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import { NAV_GROUPS } from './nav-items'
+import { NAV_GROUPS, type NavGroup } from './nav-items'
 import { NavUser } from './nav-user'
 
 export function AppSidebar({ user }: { user: User }) {
   const { pathname } = useLocation()
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, state } = useSidebar()
   // Điện thoại: chọn một mục thì đóng menu để thấy ngay trang vừa mở.
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
@@ -75,40 +76,14 @@ export function AppSidebar({ user }: { user: User }) {
 
       <SidebarContent>
         {groups.map((group) => (
-          <SidebarGroup key={group.label || 'top'}>
-            {group.label ? (
-              <SidebarGroupLabel className="text-[11px] tracking-wider uppercase">{group.label}</SidebarGroupLabel>
-            ) : null}
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.items.map((item) => {
-                  const showFeedbackBadge =
-                    item.badge === 'feedbackOpen' &&
-                    typeof feedbackCounts?.open === 'number' &&
-                    feedbackCounts.open > 0
-
-                  return (
-                    <SidebarMenuItem key={item.url}>
-                      <SidebarMenuButton
-                        asChild
-                        isActive={pathname === item.url}
-                        tooltip={item.title}
-                        className="h-9 data-[active=true]:font-semibold data-[active=true]:shadow-sm data-[active=true]:ring-1 data-[active=true]:ring-border/60"
-                      >
-                        <NavLink to={item.url} onClick={closeOnMobile}>
-                          <item.icon />
-                          <span>{item.title}</span>
-                        </NavLink>
-                      </SidebarMenuButton>
-                      {showFeedbackBadge && (
-                        <SidebarMenuBadge>{feedbackCounts.open}</SidebarMenuBadge>
-                      )}
-                    </SidebarMenuItem>
-                  )
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          <NavSection
+            key={group.label || 'top'}
+            group={group}
+            pathname={pathname}
+            iconMode={!isMobile && state === 'collapsed'}
+            feedbackOpen={feedbackCounts?.open}
+            onNavigate={closeOnMobile}
+          />
         ))}
       </SidebarContent>
 
@@ -118,6 +93,74 @@ export function AppSidebar({ user }: { user: User }) {
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+/** Nhóm từ 4 mục trở lên đóng mặc định. Bấm tiêu đề để mở hoặc đóng. Menu thu về biểu tượng thì vẫn hiện icon. */
+function NavSection({
+  group,
+  pathname,
+  iconMode,
+  feedbackOpen,
+  onNavigate,
+}: {
+  group: NavGroup
+  pathname: string
+  iconMode: boolean
+  feedbackOpen: number | undefined
+  onNavigate: () => void
+}) {
+  const collapsible = !!group.label && group.items.length >= 4
+  const active = group.items.some((item) => item.url === pathname)
+  const [open, setOpen] = useState(false)
+  const showItems = !collapsible || iconMode || open
+
+  return (
+    <SidebarGroup>
+      {group.label ? (
+        collapsible ? (
+          <SidebarGroupLabel
+            asChild
+            className={cn(
+              'w-full cursor-pointer text-[11px] tracking-wider uppercase hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+              active && 'text-sidebar-foreground',
+            )}
+          >
+            <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+              <span className="flex-1 text-left">{group.label}</span>
+              <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+            </button>
+          </SidebarGroupLabel>
+        ) : (
+          <SidebarGroupLabel className="text-[11px] tracking-wider uppercase">{group.label}</SidebarGroupLabel>
+        )
+      ) : null}
+      {showItems ? (
+        <SidebarGroupContent>
+          <SidebarMenu>
+            {group.items.map((item) => {
+              const showFeedbackBadge = item.badge === 'feedbackOpen' && typeof feedbackOpen === 'number' && feedbackOpen > 0
+              return (
+                <SidebarMenuItem key={item.url}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === item.url}
+                    tooltip={item.title}
+                    className="h-9 data-[active=true]:font-semibold data-[active=true]:shadow-sm data-[active=true]:ring-1 data-[active=true]:ring-border/60"
+                  >
+                    <NavLink to={item.url} onClick={onNavigate}>
+                      <item.icon />
+                      <span>{item.title}</span>
+                    </NavLink>
+                  </SidebarMenuButton>
+                  {showFeedbackBadge && <SidebarMenuBadge>{feedbackOpen}</SidebarMenuBadge>}
+                </SidebarMenuItem>
+              )
+            })}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      ) : null}
+    </SidebarGroup>
   )
 }
 
