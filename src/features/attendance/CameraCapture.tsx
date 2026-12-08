@@ -199,7 +199,9 @@ export function CameraCapture({
                 {countdown !== null && (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                     <span className="text-7xl font-bold tabular-nums text-white drop-shadow-lg">{countdown}</span>
-                    <span className="mt-2 text-sm font-medium text-white/90 drop-shadow">Nhìn thẳng, tự động chụp…</span>
+                    <span className="mt-2 max-w-[16rem] text-center text-sm font-medium text-white/90 drop-shadow">
+                      Nhìn thẳng. Đang phân biệt mặt thật và ảnh giơ qua màn hình.
+                    </span>
                   </div>
                 )}
                 <Button
