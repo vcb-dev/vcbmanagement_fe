@@ -94,6 +94,8 @@ export interface AttendanceToday {
   nextSlotOpensAt: string | null
   /** Livestream: cho tự chọn ca chiều hoặc ca tối trong giờ mở. */
   canPickShift: boolean
+  /** Kinh doanh: từ 13:00 tự chọn ca chiều hoặc ca tối để chấm, giờ ca giữ nguyên. */
+  salesPickShift?: boolean
   face: FaceMe
 }
 

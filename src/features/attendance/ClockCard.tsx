@@ -92,6 +92,8 @@ export function ClockCard({ className }: { className?: string }) {
   const nextSlot = data?.nextSlot ?? null
   const nextSlotOpensAt = data?.nextSlotOpensAt ?? null
   const canPickShift = !!data?.canPickShift
+  const salesPickShift = !!data?.salesPickShift
+  const showShiftPick = canPickShift || salesPickShift
   const canManageWifi = isManagerRole(me?.role)
   const busy = punch.isPending || photoCheck.isPending || registerWifi.isPending || unregisterWifi.isPending
   const photoOk = !!photo && photoCheck.isSuccess
@@ -113,7 +115,7 @@ export function ClockCard({ className }: { className?: string }) {
   const overtime = record?.overtime ?? null
   const overtimeSlot: AttendanceSlot | null = !overtime?.inAt ? 'overtime_in' : !overtime.outAt ? 'overtime_out' : null
 
-  // Livestream: trước 13:00 (giờ VN) chỉ chấm ca sáng theo lượt hệ thống. Từ 13:00 mới chọn ca chiều hoặc ca tối.
+  // Livestream, Kinh doanh: trước 13:00 (giờ VN) chấm theo lượt hệ thống. Từ 13:00 mới chọn ca chiều hoặc ca tối.
   const afternoonInAt = record?.afternoon?.inAt
   const afternoonOutAt = record?.afternoon?.outAt
   const eveningInAt = record?.evening?.inAt ?? null
@@ -130,22 +132,22 @@ export function ClockCard({ className }: { className?: string }) {
         ? 'evening'
         : eveningDone && !afternoonDone
           ? 'afternoon'
-          : nowMinutes >= toMinutes('17:45')
+          : nowMinutes >= toMinutes(salesPickShift && data ? data.schedule.afternoonEnd : '17:45')
             ? 'evening'
             : 'afternoon'
   const [pickedShift, setPickedShift] = useState<'afternoon' | 'evening'>(defaultPick)
-  const pickOpen = canPickShift && nowMinutes >= 13 * 60
+  const pickOpen = showShiftPick && nowMinutes >= 13 * 60
   const pickedSlot: AttendanceSlot | null = !pickOpen
     ? nextSlot
     : pickedShift === 'afternoon'
       ? afternoonOutAt
         ? null
-        : afternoonInAt
+        : afternoonInAt || (salesPickShift && nowMinutes >= toMinutes('14:30'))
           ? 'afternoon_out'
           : 'afternoon_in'
       : eveningOutAt
         ? null
-        : eveningInAt
+        : eveningInAt || (salesPickShift && nowMinutes >= toMinutes('19:00'))
           ? 'evening_out'
           : 'evening_in'
   const punchSlot = mode === 'overtime' ? overtimeSlot : pickedSlot
@@ -223,7 +225,7 @@ export function ClockCard({ className }: { className?: string }) {
             )}
           </div>
         </div>
-        {canPickShift && mode === 'shift' && data && (
+        {showShiftPick && mode === 'shift' && data && (
           <div className="grid grid-cols-3 gap-2">
             <ShiftPick
               active={!pickOpen}
@@ -232,7 +234,7 @@ export function ClockCard({ className }: { className?: string }) {
               done={!!record?.morning?.inAt && !!record?.morning?.outAt}
               title="Ca sáng"
               lines={[
-                `Giờ tính công: ${addMinutes(data.schedule.morningStart, 15)}–${addMinutes(data.schedule.morningEnd, 15)}`,
+                ...(canPickShift ? [`Giờ tính công: ${addMinutes(data.schedule.morningStart, 15)}–${addMinutes(data.schedule.morningEnd, 15)}`] : []),
                 `Giờ làm việc: ${data.schedule.morningStart}–${data.schedule.morningEnd}`,
               ]}
             />
@@ -243,7 +245,7 @@ export function ClockCard({ className }: { className?: string }) {
               done={afternoonDone}
               title="Ca chiều"
               lines={[
-                `Giờ tính công: ${addMinutes(data.schedule.afternoonStart, 15)}–${addMinutes(data.schedule.afternoonEnd, 15)}`,
+                ...(canPickShift ? [`Giờ tính công: ${addMinutes(data.schedule.afternoonStart, 15)}–${addMinutes(data.schedule.afternoonEnd, 15)}`] : []),
                 `Giờ làm việc: ${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`,
               ]}
               onClick={() => setPickedShift('afternoon')}
@@ -257,7 +259,7 @@ export function ClockCard({ className }: { className?: string }) {
               lines={
                 data.schedule.evening
                   ? [
-                      `Giờ tính công: ${addMinutes(data.schedule.evening.start, 15)}–${addMinutes(data.schedule.evening.end, 15)}`,
+                      ...(canPickShift ? [`Giờ tính công: ${addMinutes(data.schedule.evening.start, 15)}–${addMinutes(data.schedule.evening.end, 15)}`] : []),
                       `Giờ làm việc: ${data.schedule.evening.start}–${data.schedule.evening.end}`,
                     ]
                   : undefined
