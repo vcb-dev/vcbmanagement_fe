@@ -451,7 +451,9 @@ export function LeaveRequestFormDialog({
                 <p className="flex gap-1.5 rounded-md bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
                   <Info className="mt-px size-3.5 shrink-0" />
                   <span>
-                    Đơn được duyệt thì từ {startTime || 'giờ trên đơn'} đến hết ngày được tính công, không cần check-in / check-out.
+                    {offsiteKind === 'online'
+                      ? `Đơn được duyệt thì các ca từ ${startTime || 'giờ trên đơn'} đến hết ngày tính vào công làm online 80% lương, không vào công máy, không cần check-in / check-out.`
+                      : `Đơn được duyệt thì từ ${startTime || 'giờ trên đơn'} đến hết ngày được tính công như ngày đi làm bình thường, không cần check-in / check-out.`}{' '}
                     Các lượt chấm trước giờ đó vẫn chấm như bình thường.
                   </span>
                 </p>

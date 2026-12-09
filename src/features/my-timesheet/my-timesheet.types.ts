@@ -141,8 +141,11 @@ export interface MyTimesheet {
   }
   /** Từng ngày có chấm công trong tháng, mới nhất trước. */
   records: DayRecord[]
-  /** Ngày có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công. Máy chủ bản cũ không có. */
-  offsiteDays?: { date: string; from: string }[]
+  /**
+   * Ngày có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công. Máy chủ bản cũ không có.
+   * `onlineFrom`: giờ bắt đầu đơn làm việc online trong ngày (ca chưa chấm từ giờ đó là công làm online, không vào công máy).
+   */
+  offsiteDays?: OffsiteDay[]
   fullTime: FullTimeSummary | null
   partTime: PartTimeSummary | null
   leave: LeaveSummary | null
@@ -150,4 +153,11 @@ export interface MyTimesheet {
   live: PartTimeMonthSummary | null
   /** null = part-time, hoặc tài khoản không có bản chốt của tháng này. */
   confirmation: TimesheetConfirmation | null
+}
+
+/** Ngày có đơn làm việc ngoài văn phòng đã duyệt. `onlineFrom` null / không có: không có đơn làm việc online. */
+export interface OffsiteDay {
+  date: string
+  from: string
+  onlineFrom?: string | null
 }

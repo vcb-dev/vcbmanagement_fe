@@ -28,15 +28,16 @@ export interface BoardDay {
   lateCount: number
   /** Số ca chỉ có một mốc (0–3); hôm nay chỉ tính ca không chấm bù được nữa. */
   missingCount: number
-  /** Công máy: ca nào có chấm công (vào hoặc ra) được 0,5. */
+  /** Công máy: ca nào có chấm công (vào hoặc ra) được 0,5. Ca làm online theo đơn không tính ở đây. */
   workdays: number
   /** Quản lý đã bổ sung hoặc sửa giờ. */
   adjusted: boolean
   /**
    * Có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công, không cần chấm.
    * `slots`: 6 lượt (vào / ra sáng, chiều, tối) được đơn phủ. Máy chủ bản cũ không có.
+   * `online`: cùng thứ tự, lượt được phủ thuộc đơn làm việc online. Máy chủ bản cũ không có.
    */
-  offsite?: { from: string; slots: boolean[] }
+  offsite?: { from: string; slots: boolean[]; online?: boolean[] }
 }
 
 export interface BoardPerson {
@@ -105,6 +106,16 @@ export function slotDeviationOf(day: BoardDay | undefined, slot: number): number
 /** Lượt này được đơn làm việc ngoài văn phòng phủ (không cần chấm). */
 export function slotOffsiteOf(day: BoardDay | undefined, slot: number): boolean {
   return !!day?.offsite?.slots[slot]
+}
+
+/** Lượt được phủ này thuộc đơn làm việc online. */
+export function slotOnlineOf(day: BoardDay | undefined, slot: number): boolean {
+  return !!day?.offsite?.slots[slot] && !!day.offsite.online?.[slot]
+}
+
+/** Chữ ngắn trong ô của lượt được đơn phủ. */
+export function offsiteSlotText(day: BoardDay | undefined, slot: number): string {
+  return slotOnlineOf(day, slot) ? 'Online' : 'Ngoài VP'
 }
 
 export function slotAdjustedOf(day: BoardDay | undefined, slot: number): boolean {

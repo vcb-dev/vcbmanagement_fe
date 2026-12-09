@@ -211,8 +211,9 @@ export const SHIFT_NAME: Record<RequestShift, string> = {
 
 export const OFFSITE_NAME: Record<OffsiteWorkKind, string> = {
   store: 'Làm tại cửa hàng',
-  online: 'Làm việc online',
+  online: 'Làm việc online 80% lương',
   outside: 'Làm việc bên ngoài',
+  online_full: 'Làm việc online 100% lương',
 }
 
 /** Tỷ lệ phần trăm làm tròn, "—" khi mẫu bằng 0. */

@@ -6,9 +6,11 @@ import {
   SLOT_NAMES,
   dayIndex,
   missingSlots,
+  offsiteSlotText,
   slotAdjustedOf,
   slotDeviationOf,
   slotOffsiteOf,
+  slotOnlineOf,
   slotTimeOf,
   type BoardDay,
   type BoardRow,
@@ -35,7 +37,14 @@ function Slot({ day, slot, missing }: { day: BoardDay | undefined; slot: number;
       {time ? (
         <span className={cn(off && 'font-semibold text-amber-600 dark:text-amber-400')}>{time}</span>
       ) : slotOffsiteOf(day, slot) ? (
-        <span className="text-[10px] leading-tight font-medium text-emerald-700 dark:text-emerald-400">Ngoài VP</span>
+        <span
+          className={cn(
+            'text-[10px] leading-tight font-medium',
+            slotOnlineOf(day, slot) ? 'text-sky-700 dark:text-sky-400' : 'text-emerald-700 dark:text-emerald-400',
+          )}
+        >
+          {offsiteSlotText(day, slot)}
+        </span>
       ) : missing ? (
         <span className="font-semibold text-amber-600 dark:text-amber-400">--:--</span>
       ) : (
@@ -50,7 +59,7 @@ function rowLabel(name: string, ymd: string, day: BoardDay | undefined, missing:
   const slots = SLOT_NAMES.map((slotName, i) => {
     const time = slotTimeOf(day, i)
     if (time) return `${slotName} ${time}${slotDeviationOf(day, i) > 0 ? (i % 2 === 0 ? ' (muộn)' : ' (về sớm)') : ''}`
-    if (slotOffsiteOf(day, i)) return `${slotName}: ngoài văn phòng`
+    if (slotOffsiteOf(day, i)) return `${slotName}: ${slotOnlineOf(day, i) ? 'làm online 80% lương' : 'ngoài văn phòng'}`
     return missing[i] ? `${slotName}: thiếu` : null
   }).filter(Boolean)
   return [`${name} · ${weekdayShort(ymd)} ${formatDayMonth(ymd)}`, slots.length ? slots.join(', ') : 'không chấm công', 'bấm để xem chi tiết'].join(' · ')

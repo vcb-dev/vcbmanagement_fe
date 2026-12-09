@@ -9,9 +9,11 @@ import {
   dayIndex,
   hasEvening,
   missingSlots,
+  offsiteSlotText,
   slotAdjustedOf,
   slotDeviationOf,
   slotOffsiteOf,
+  slotOnlineOf,
   slotTimeOf,
   type BoardDay,
   type BoardPerson,
@@ -114,7 +116,11 @@ function slotTitle(name: string, ymd: string, slot: number, day: BoardDay | unde
     if (deviation > 0) parts.push(deviationText(slot, deviation))
     if (slotAdjustedOf(day, slot)) parts.push('quản lý đã bổ sung')
   } else if (slotOffsiteOf(day, slot)) {
-    parts.push(`${SLOT_NAMES[slot]}: làm ngoài văn phòng theo đơn từ ${day!.offsite!.from}`)
+    parts.push(
+      slotOnlineOf(day, slot)
+        ? `${SLOT_NAMES[slot]}: làm online 80% lương theo đơn (không vào công máy)`
+        : `${SLOT_NAMES[slot]}: làm ngoài văn phòng theo đơn từ ${day!.offsite!.from}`,
+    )
   } else if (missing) {
     parts.push(`thiếu giờ ${SLOT_NAMES[slot].toLowerCase()}`)
   } else {
@@ -163,7 +169,14 @@ function SlotCell({
         {time ? (
           <span className={cn(off && 'font-semibold text-amber-600 dark:text-amber-400')}>{time}</span>
         ) : slotOffsiteOf(day, slot) ? (
-          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">Ngoài VP</span>
+          <span
+            className={cn(
+              'text-[11px] font-medium',
+              slotOnlineOf(day, slot) ? 'text-sky-700 dark:text-sky-400' : 'text-emerald-700 dark:text-emerald-400',
+            )}
+          >
+            {offsiteSlotText(day, slot)}
+          </span>
         ) : missing ? (
           <span className="font-semibold text-amber-600 dark:text-amber-400">--:--</span>
         ) : (

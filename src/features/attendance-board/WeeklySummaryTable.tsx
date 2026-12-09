@@ -84,7 +84,7 @@ export function WeeklySummaryTable({
             <th rowSpan={2} scope="col" className={cn(HEAD, DEPARTMENT_COL, 'hidden px-2 md:table-cell')}>
               Bộ phận
             </th>
-            <th colSpan={weeks.length + 1} scope="colgroup" className={GROUP} title="Ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công; quên một mốc vẫn được tính công">
+            <th colSpan={weeks.length + 1} scope="colgroup" className={GROUP} title="Công máy: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công; quên một mốc vẫn được tính công. Ca làm online 80% lương theo đơn không tính ở đây mà vào cột Làm online 80% lương ở Chốt công tháng">
               Công theo tuần
             </th>
             <th colSpan={weeks.length + 1} scope="colgroup" className={cn(GROUP, LAST)} title="Số ca chỉ có giờ vào hoặc chỉ có giờ ra">

@@ -292,7 +292,7 @@ export function MonthlyDetailSheet({
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Tổng công = công máy + làm ở nhà + ngày lễ + phép. Xin phép và tăng ca ghi riêng, không cộng vào.
+              Tổng công = công máy + làm online 80% lương + ngày lễ + phép. Xin phép và tăng ca ghi riêng, không cộng vào.
             </p>
           </section>
 

@@ -76,7 +76,7 @@ export function MonthlyTimesheetList({
                       {formatDuration(row.lateMinutes)}
                     </Fact>
                   )}
-                  {row.offsiteWorkdays > 0 && <Fact label="Làm ở nhà">{formatWorkdays(row.offsiteWorkdays)}</Fact>}
+                  {row.offsiteWorkdays > 0 && <Fact label="Online 80%">{formatWorkdays(row.offsiteWorkdays)}</Fact>}
                   {row.holidayWorkdays > 0 && <Fact label="Ngày lễ">{formatWorkdays(row.holidayWorkdays)}</Fact>}
                   {row.leaveWorkdays > 0 && (
                     <Fact label="Phép" className={cn(isOverLeave(row) && 'text-destructive')}>
