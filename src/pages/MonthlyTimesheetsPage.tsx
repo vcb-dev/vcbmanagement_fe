@@ -54,7 +54,7 @@ const EXTRA_FILTERS: { value: string; label: string; match: (r: FullTimeTimeshee
   { value: 'over-leave', label: 'Nghỉ quá phép năm', match: isOverLeave },
 ]
 
-/** Tháng này có số liệu gì không: công (máy, làm ở nhà, lễ, phép), tăng ca, xin phép, thiếu chấm hoặc đi muộn. */
+/** Tháng này có số liệu gì không: công (máy, làm online 80% lương, lễ, phép), tăng ca, xin phép, thiếu chấm hoặc đi muộn. */
 const hasMonthData = (r: FullTimeTimesheetRow) =>
   r.totalWorkdays > 0 ||
   r.machineWorkdays > 0 ||

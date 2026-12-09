@@ -11,7 +11,7 @@ export function buildMonthlyCsv(rows: FullTimeTimesheetRow[]): string {
     'Công máy',
     'Thiếu in/out (lần)',
     'Đi muộn (phút)',
-    'Làm ở nhà',
+    'Làm online 80% lương',
     'Ngày lễ',
     'Xin phép',
     'Phép',

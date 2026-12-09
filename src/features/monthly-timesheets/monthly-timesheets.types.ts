@@ -24,7 +24,7 @@ export interface FullTimeTimesheetRow {
    * lịch ngày nghỉ, chỉ khi tổng công đủ công chuẩn. Không cộng vào tổng công.
    */
   sundayOvertimeWorkdays: number
-  /** Công máy + làm ở nhà + ngày lễ + phép. */
+  /** Công máy + làm online 80% lương + ngày lễ + phép. */
   totalWorkdays: number
   /** Phép năm của năm bản chốt; null = chưa có dòng phép năm, chưa ghi được công phép. */
   leave: {
@@ -68,7 +68,12 @@ export interface OvertimeList {
 }
 
 export const MANUAL_FIELDS: { field: ManualField; label: string; short: string; hint: string }[] = [
-  { field: 'offsiteWorkdays', label: 'Làm ở nhà / cửa hàng', short: 'Làm ở nhà', hint: 'Cộng vào tổng công' },
+  {
+    field: 'offsiteWorkdays',
+    label: 'Làm online 80% lương',
+    short: 'Online 80%',
+    hint: 'Tự cộng ca làm online 80% lương theo đơn đã duyệt, sửa được; cộng vào tổng công',
+  },
   { field: 'holidayWorkdays', label: 'Công nghỉ lễ + nghỉ bù', short: 'Ngày lễ', hint: 'Cộng vào tổng công' },
   { field: 'excusedWorkdays', label: 'Xin muộn / về sớm / ra ngoài', short: 'Xin phép', hint: 'Không cộng vào tổng công' },
   { field: 'leaveDays', label: 'Công phép', short: 'Phép', hint: 'Tự trừ vào phép năm, cộng vào tổng công' },

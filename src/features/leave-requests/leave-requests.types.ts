@@ -7,7 +7,9 @@ export type LeaveRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelle
  * (`leader`, cả khi admin / HR đặt tay) hay quản lý trực tiếp theo HRM; hoặc gửi chung Quản lý / HR (`manager`).
  */
 export type LeaveRequestRoute = 'leader' | 'direct_manager' | 'manager'
-export type OffsiteWorkKind = 'store' | 'online' | 'outside'
+/** `online`: làm việc online hưởng 80% lương (ca online vào cột Làm online 80% lương, không vào công máy);
+ * `online_full`: làm việc online hưởng 100% lương, tính công như ngày đi làm bình thường. */
+export type OffsiteWorkKind = 'store' | 'online' | 'outside' | 'online_full'
 export type RequestShift = 'morning' | 'afternoon' | 'evening'
 
 export interface PersonRef {

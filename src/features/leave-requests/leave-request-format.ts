@@ -62,8 +62,10 @@ export const STATUS_STYLE: Record<LeaveRequestStatus, string> = {
   cancelled: 'border-border bg-muted text-muted-foreground',
 }
 
+/** Thứ tự khoá cũng là thứ tự lựa chọn trên form. */
 export const OFFSITE_LABEL: Record<OffsiteWorkKind, string> = {
   store: 'Làm tại cửa hàng',
+  online_full: 'Làm việc online (hưởng 100% lương)',
   online: 'Làm việc online (hưởng 80% lương cơ bản)',
   outside: 'Làm việc bên ngoài',
 }

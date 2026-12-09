@@ -1,7 +1,7 @@
 import type { WorkSchedule } from '@/features/attendance/attendance.types'
 import type { PartTimeDayView, PartTimeShiftView, WorkShift } from '@/features/part-time/part-time.types'
 import { daysOfMonth, isShiftMissing, isWholeDayWithoutLunch } from './day-status'
-import type { DayRecord, DayShift, OvertimeDay } from './my-timesheet.types'
+import type { DayRecord, DayShift, OffsiteDay, OvertimeDay } from './my-timesheet.types'
 
 /** Một ca trong một ngày của bảng theo ngày, chung cho toàn thời gian và part-time. */
 export interface LedgerShift {
@@ -25,6 +25,8 @@ export interface LedgerShift {
   inProgress: boolean
   /** Lượt vào, lượt ra được đơn làm việc ngoài văn phòng phủ (không cần chấm). */
   offsiteSlots?: [boolean, boolean]
+  /** Phần được phủ của ca này thuộc đơn làm việc online (ghi "Online" thay cho "Ngoài VP"). */
+  offsiteOnline?: boolean
   workedMinutes: number | null
   /** Giờ do quản lý ghi (part-time: ca online hoặc giờ bổ sung). */
   entry: PartTimeShiftView['entry']
@@ -42,12 +44,17 @@ export interface LedgerDay {
   dayOff: boolean
   /** Có đơn làm việc ngoài văn phòng đã duyệt: từ giờ này ("HH:mm") đến hết ngày được tính công, không cần chấm. */
   offsiteFrom: string | null
+  /** Giờ bắt đầu đơn làm việc online trong ngày ("HH:mm"); null khi không có. */
+  offsiteOnlineFrom: string | null
   /** Ghi chú của ngày nghỉ, vd "Nghỉ lễ Quốc khánh"; null khi không có. */
   dayOffNote: string | null
   /** Vào sáng, ra chiều, không chấm trưa: vẫn đủ ngày. */
   noLunch: boolean
   workedMinutes: number | null
-  /** Toàn thời gian: công máy của ngày (0 / 0,5 / 1). */
+  /**
+   * Toàn thời gian: công của ngày (0 / 0,5 / 1): công máy, cộng ca làm online theo đơn (phần này ở Chốt công tháng
+   * tính vào công làm online 80% lương, không vào công máy).
+   */
   workdays: number | null
   /** Part-time: số phút offline và online trong ca. */
   offlineMinutes: number
@@ -241,25 +248,38 @@ const SHIFTS_PER_DAY = 2
 /**
  * Phần đơn làm việc ngoài văn phòng phủ, cùng luật với BE (common/utils/offsite-cover): lượt vào ca có giờ vào từ giờ đơn
  * trở đi, lượt ra ca có giờ ra từ giờ đơn trở đi không cần chấm, không tính muộn / về sớm; ca chưa chấm gì được tính công
- * (chế độ `offsite`) khi ngày chưa đủ 2 ca.
+ * (chế độ `offsite`) khi ngày chưa đủ 2 ca. `onlineFrom`: giờ đơn làm việc online, ca có giờ ra từ đó trở đi ghi "Online".
  */
-function coverOffsite(shifts: LedgerShift[], from: number): LedgerShift[] {
+function coverOffsite(shifts: LedgerShift[], from: number, onlineFrom: number | null): LedgerShift[] {
   let worked = shifts.filter((s) => s.mode !== 'none').length
   return shifts.map((s) => {
     const inCovered = s.window.start >= from
     const outCovered = s.window.end >= from
     if (!outCovered) return s
+    const offsiteOnline = onlineFrom !== null && s.window.end >= onlineFrom
     if (s.mode === 'none') {
       if (worked >= SHIFTS_PER_DAY) return s
       worked++
       const inClosed = !inCovered && !!s.inClosed
-      return { ...s, mode: 'offsite', inClosed, outClosed: false, missing: !inCovered, lateMinutes: 0, earlyMinutes: 0 }
+      // Đơn chỉ phủ lượt ra (giờ đơn sau giờ vào ca): ô Ra vẫn ghi "Ngoài VP" / "Online", ô Vào là thiếu check-in.
+      return {
+        ...s,
+        mode: 'offsite',
+        offsiteSlots: [inCovered, true],
+        offsiteOnline,
+        inClosed,
+        outClosed: false,
+        missing: !inCovered,
+        lateMinutes: 0,
+        earlyMinutes: 0,
+      }
     }
     const inClosed = !!s.inClosed && !inCovered
     const outClosed = !!s.outClosed && !outCovered
     return {
       ...s,
       offsiteSlots: [inCovered, outCovered],
+      offsiteOnline,
       inClosed,
       outClosed,
       missing: inClosed || outClosed,
@@ -282,10 +302,10 @@ export function fullTimeLedger(
   schedule: WorkSchedule,
   today: string,
   calendar: DayOffCalendar = SUNDAYS_OFF,
-  offsiteDays: readonly { date: string; from: string }[] = [],
+  offsiteDays: readonly OffsiteDay[] = [],
   holdOpen = false,
 ): LedgerDay[] {
-  const offsiteOf = new Map(offsiteDays.map((d) => [d.date, d.from]))
+  const offsiteOf = new Map(offsiteDays.map((d) => [d.date, d]))
   const overtime = new Map(overtimeDays.map((o) => [o.date, o.workdays]))
   const nowMinutes = minuteOfDay(new Date().toISOString())
   const windows = {
@@ -301,7 +321,8 @@ export function fullTimeLedger(
     const eveningWindow = windows.evening ?? (record?.evening ? { start: 0, end: 0 } : null)
     const noLunch = !!record && isWholeDayWithoutLunch(record)
     const live = isToday && !dayOff
-    const offsiteFrom = offsiteOf.get(date) ?? null
+    const offsiteFrom = offsiteOf.get(date)?.from ?? null
+    const offsiteOnlineFrom = offsiteOf.get(date)?.onlineFrom ?? null
     const punched: LedgerShift[] = record
       ? [
           fullTimeShift('morning', record.morning, record, windows.morning, isToday, nowMinutes, schedule, noLunch, holdOpen),
@@ -319,7 +340,10 @@ export function fullTimeLedger(
           closeEmpty(emptyShift('afternoon', windows.afternoon), live, nowMinutes, schedule, holdOpen),
           ...(windows.evening ? [closeEmpty(emptyShift('evening', windows.evening), live, nowMinutes, schedule, holdOpen)] : []),
         ]
-    const shifts = offsiteFrom === null ? punched : coverOffsite(punched, hhmm(offsiteFrom))
+    const shifts =
+      offsiteFrom === null
+        ? punched
+        : coverOffsite(punched, hhmm(offsiteFrom), offsiteOnlineFrom === null ? null : hhmm(offsiteOnlineFrom))
     const covered = shifts.filter((s) => s.mode === 'offsite').length
     return {
       date,
@@ -328,6 +352,7 @@ export function fullTimeLedger(
       shifts,
       dayOff,
       offsiteFrom,
+      offsiteOnlineFrom,
       dayOffNote: dayOff ? calendar.noteOf(date) : null,
       noLunch,
       workedMinutes: record?.workedMinutes ?? null,
@@ -429,6 +454,7 @@ export function partTimeLedger(
       dayOff,
       dayOffNote: null,
       offsiteFrom: null,
+      offsiteOnlineFrom: null,
       noLunch: false,
       workedMinutes: day ? offline + online : null,
       workdays: null,

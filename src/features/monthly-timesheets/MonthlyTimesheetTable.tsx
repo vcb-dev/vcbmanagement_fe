@@ -137,7 +137,7 @@ export function MonthlyTimesheetTable({
               rowSpan={2}
               scope="col"
               className={HEAD}
-              title="Công máy + làm ở nhà + ngày lễ + phép. Tăng ca không cộng vào"
+              title="Công máy + làm online 80% lương + ngày lễ + phép. Tăng ca không cộng vào"
             >
               Tổng công
               <span className={SUB}>chuẩn {formatWorkdays(standardWorkdays)}</span>
