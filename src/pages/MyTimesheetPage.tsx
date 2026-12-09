@@ -1,11 +1,12 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMemo, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MonthNav } from '@/components/month-nav'
 import { PageContainer } from '@/components/page-container'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AttendanceMonthSummary } from '@/features/attendance/AttendanceMonthSummary'
 import { useMe } from '@/features/auth/use-auth'
 import {
   SUNDAYS_OFF,
@@ -17,8 +18,7 @@ import {
   type LedgerFilter,
 } from '@/features/my-timesheet/day-ledger'
 import { MonthActions } from '@/features/my-timesheet/MonthActions'
-import { MonthSummaryCompact } from '@/features/my-timesheet/MonthSummaryCompact'
-import { SundayOvertimeCard } from '@/features/my-timesheet/SundayOvertimeCard'
+import { MonthStats } from '@/features/my-timesheet/MonthStats'
 import { hasStickyActions, planOf } from '@/features/my-timesheet/month-plan'
 import type { MyTimesheet } from '@/features/my-timesheet/my-timesheet.types'
 import { TimesheetCalendar, type CalendarFocus } from '@/features/my-timesheet/TimesheetCalendar'
@@ -27,7 +27,7 @@ import { DisputeDialog } from '@/features/part-time/DisputeDialog'
 import { FeedbackThread } from '@/features/part-time/FeedbackThread'
 import { useMyPartTimeDays } from '@/features/part-time/use-part-time'
 import { getApiErrorMessage } from '@/lib/api-client'
-import { formatDate, formatMonth, todayYmd } from '@/lib/format'
+import { formatDate, formatMonth, shiftMonth, todayYmd } from '@/lib/format'
 import { EMPLOYMENT_LABEL } from '@/lib/user-display'
 
 /** Vị trí dính ngay dưới thanh tiêu đề của app. */
@@ -185,6 +185,7 @@ export function MyTimesheetPage() {
   const variant = isPartTime ? 'part_time' : 'full_time'
   const dispute = data ? planOf(data).dispute : null
   const ledgerReady = data && (!isPartTime || !data.profile.department || ptDays.data)
+  const attentionCount = days.filter(needsAttention).length
 
   // Khối xác nhận lấy từ chân thẻ tổng công cũ; `*:border-t-0` bỏ đường kẻ trên vốn để ngăn với phần số liệu.
   const actions = data ? (
@@ -192,7 +193,7 @@ export function MyTimesheetPage() {
       <CardHeader>
         <CardTitle className="text-base">Xác nhận công tháng</CardTitle>
       </CardHeader>
-      <MonthActions data={data} attention={days.filter(needsAttention).length} onShowAttention={() => showDays('attention')} />
+      <MonthActions data={data} attention={attentionCount} onShowAttention={() => showDays('attention')} />
     </Card>
   ) : (
     <Skeleton className="h-40 w-full rounded-xl" />
@@ -237,22 +238,40 @@ export function MyTimesheetPage() {
           <MonthNav month={month} max={currentMonth} onChange={changeMonth} className="justify-between" />
         </div>
 
-        {/* Điện thoại: 4 chỉ số gọn trong một thẻ; từ sm giữ 4 thẻ tổng hợp như cũ. */}
-        <MonthSummaryCompact month={month} className="sm:hidden" />
-        <div className="hidden sm:block">
-          <AttendanceMonthSummary month={month} maxMonth={currentMonth} onMonthChange={changeMonth} />
-        </div>
-
-        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:items-center">
-          <div className="min-w-0 space-y-1">
-            <h2 className="sr-only sm:not-sr-only sm:text-2xl sm:font-semibold sm:tracking-tight">Công {formatMonth(month).toLowerCase()}</h2>
+        {/* Tiêu đề là tháng đang xem, nút đổi tháng nằm ngay cạnh (điện thoại dùng thanh chọn tháng dính ở trên).
+            Điện thoại: dải số liệu lên trước, dòng hồ sơ xuống sau. */}
+        <div className="flex flex-col gap-4">
+          <header className="min-w-0 space-y-1 max-sm:order-last">
+            <div className="sm:flex sm:items-center sm:gap-2">
+              <h2 className="sr-only sm:not-sr-only sm:text-2xl sm:font-semibold sm:tracking-tight">Công {formatMonth(month).toLowerCase()}</h2>
+              <div className="hidden items-center sm:flex">
+                <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => changeMonth(shiftMonth(month, -1))} aria-label="Tháng trước">
+                  <ChevronLeft />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  onClick={() => changeMonth(shiftMonth(month, 1))}
+                  disabled={month >= currentMonth}
+                  aria-label="Tháng sau"
+                >
+                  <ChevronRight />
+                </Button>
+              </div>
+            </div>
             {sheet.data ? <ProfileLine data={sheet.data} /> : <Skeleton className="h-5 w-full max-w-80" />}
-          </div>
-          {/* Chỉ người thuộc bộ phận được tính tăng ca Chủ nhật (Kinh doanh), hoặc khi đã có số. Máy chủ bản cũ thì ẩn. */}
-          {data?.fullTime?.sundayOvertime && (data.fullTime.sundayOvertime.applies || data.fullTime.sundayOvertimeWorkdays > 0) && (
-            <SundayOvertimeCard summary={data.fullTime} monthEnded={month < currentMonth} className="w-full sm:w-auto sm:max-w-[30rem]" />
-          )}
-        </header>
+          </header>
+
+          <MonthStats
+            month={month}
+            data={data}
+            layout={sheet.data}
+            monthEnded={month < currentMonth}
+            attentionDays={attentionCount}
+            onShowDays={showDays}
+          />
+        </div>
 
         {sheet.isError ? (
           <Card>
