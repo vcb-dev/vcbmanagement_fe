@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BarChart3, Loader2, ShieldCheck, Sparkles, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
@@ -7,8 +7,10 @@ import { BrandMark } from '@/components/brand-logo'
 import { InstallAppButton } from '@/components/layout/install-app-button'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
+import { isStandalone } from '@/features/notifications/push'
 import { authApi } from './auth.api'
-import { useMe } from './use-auth'
+import type { User } from './auth.types'
+import { ME_QUERY_KEY, useMe } from './use-auth'
 
 const GOOGLE_ERROR: Record<string, string> = {
   google_email: 'Email Google này chưa được cấp quyền. Liên hệ quản trị viên.',
@@ -18,6 +20,43 @@ const GOOGLE_ERROR: Record<string, string> = {
   google_code: 'Thiếu mã xác thực từ Google. Hãy thử lại.',
   google_state: 'Phiên đăng nhập Google hết hạn. Hãy bấm Đăng nhập với Google lại.',
   google_failed: 'Đăng nhập Google thất bại. Hãy thử lại.',
+}
+
+/** App iPhone mở từ màn hình chính: Google chạy ở khung trình duyệt phụ có cookie riêng, app giữ mã này để nhận phiên. */
+const HANDOFF_KEY = 'vcb_google_handoff'
+const HANDOFF_TTL_MS = 5 * 60_000
+const HANDOFF_POLL_MS = 2000
+
+function readHandoff(): string | null {
+  try {
+    const raw = localStorage.getItem(HANDOFF_KEY)
+    if (!raw) return null
+    const { id, at } = JSON.parse(raw) as { id?: string; at?: number }
+    if (typeof id === 'string' && typeof at === 'number' && Date.now() - at < HANDOFF_TTL_MS) return id
+    localStorage.removeItem(HANDOFF_KEY)
+  } catch {
+    return null
+  }
+  return null
+}
+
+function clearHandoff() {
+  try {
+    localStorage.removeItem(HANDOFF_KEY)
+  } catch {
+    // localStorage bị chặn: mã tự hết hạn phía server
+  }
+}
+
+function newHandoff(): string | null {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  const id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  try {
+    localStorage.setItem(HANDOFF_KEY, JSON.stringify({ id, at: Date.now() }))
+    return id
+  } catch {
+    return null
+  }
 }
 
 const HIGHLIGHTS = [
@@ -37,6 +76,42 @@ export function LoginPage() {
     retry: 0,
   })
   const [googlePending, setGooglePending] = useState(false)
+  const queryClient = useQueryClient()
+  const [handoff, setHandoff] = useState<string | null>(() => (isStandalone() ? readHandoff() : null))
+  const handoffDone = searchParams.get('handoff') === 'done'
+
+  useEffect(() => {
+    if (!handoff) return
+    let stopped = false
+    let busy = false
+    const poll = async () => {
+      if (stopped || busy || document.visibilityState !== 'visible') return
+      busy = true
+      try {
+        const user = await authApi.googleHandoff(handoff)
+        if (user && !stopped) {
+          clearHandoff()
+          queryClient.setQueryData<User | null>(ME_QUERY_KEY, user)
+        }
+      } catch {
+        if (stopped) return
+        clearHandoff()
+        setHandoff(null)
+        setGooglePending(false)
+        toast.error(GOOGLE_ERROR.google_state, { id: 'oauth-result' })
+      } finally {
+        busy = false
+      }
+    }
+    void poll()
+    const id = window.setInterval(poll, HANDOFF_POLL_MS)
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      stopped = true
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', poll)
+    }
+  }, [handoff, queryClient])
 
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname || '/'
   const oauthOk = searchParams.get('oauth') === 'ok'
@@ -56,6 +131,41 @@ export function LoginPage() {
   }, [oauthOk, me.isPending, me.data, setSearchParams])
 
   if (me.data) return <Navigate to={from} replace />
+
+  if (handoffDone && !handoff) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground">
+        <BrandMark className="h-16 max-w-[14rem]" />
+        <p className="font-medium">Đăng nhập Google xong</p>
+        <p className="max-w-xs text-sm text-muted-foreground">
+          Quay lại ứng dụng VCB trên màn hình chính. Phiên đăng nhập được lưu ở đó.
+        </p>
+      </div>
+    )
+  }
+
+  if (handoff) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground">
+        <BrandMark className="h-16 max-w-[14rem] animate-pulse" />
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Đang chờ đăng nhập Google…
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            clearHandoff()
+            setHandoff(null)
+            setGooglePending(false)
+          }}
+        >
+          Huỷ
+        </Button>
+      </div>
+    )
+  }
 
   if (oauthOk) {
     return (
@@ -137,7 +247,15 @@ export function LoginPage() {
             className="h-12 w-full bg-background text-base text-foreground"
             onClick={() => {
               setGooglePending(true)
-              window.location.assign(authApi.googleLoginUrl())
+              const id = isStandalone() ? newHandoff() : null
+              if (id) setHandoff(id)
+              const url = authApi.googleLoginUrl(id ?? undefined)
+              if (id) {
+                const popup = window.open(url)
+                if (!popup) window.location.assign(url)
+              } else {
+                window.location.assign(url)
+              }
             }}
           >
             {googlePending ? <Loader2 className="animate-spin" /> : <GoogleMark />}

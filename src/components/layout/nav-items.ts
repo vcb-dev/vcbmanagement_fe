@@ -13,6 +13,7 @@ import {
   FileCheck,
   FileClock,
   MessageSquare,
+  Radio,
   ScanFace,
   ShieldCheck,
   Sparkles,
@@ -29,6 +30,7 @@ export interface NavItem {
   icon: LucideIcon
   description?: string
   roles?: UserRole[]
+  emails?: string[]
   /** Đơn chờ duyệt không còn huy hiệu ở menu: đã chuyển vào chuông thông báo. */
   badge?: 'feedbackOpen'
 }
@@ -83,6 +85,14 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Nhân sự',
     items: [
+      {
+        title: 'Theo dõi Livestream',
+        url: '/live-monitor',
+        icon: Radio,
+        description: 'Theo dõi chấm công nhân sự Livestream, xác nhận hoặc huỷ công',
+        roles: MANAGER_ROLES,
+        emails: ['tff1310@gmail.com'],
+      },
       {
         title: 'Duyệt đăng ký lại khuôn mặt',
         url: '/face/review',

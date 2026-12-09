@@ -17,6 +17,7 @@ const EMPTY: DepartmentInput = {
   afternoonEnd: '17:50',
   eveningStart: null,
   eveningEnd: null,
+  saturdayEnd: null,
 }
 
 const TIME_FIELDS: { key: keyof ShiftTimes; label: string }[] = [
@@ -39,6 +40,7 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
           afternoonEnd: department.afternoonEnd,
           eveningStart: department.eveningStart,
           eveningEnd: department.eveningEnd,
+          saturdayEnd: department.saturdayEnd,
         }
       : EMPTY,
   )
@@ -52,8 +54,9 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
     if (eveningErr) return toast.error(eveningErr)
     const eveningStart = form.eveningStart?.trim() || null
     const eveningEnd = form.eveningEnd?.trim() || null
+    const saturdayEnd = form.saturdayEnd?.trim() || null
     save.mutate(
-      { id: department?.id, input: { ...form, name, eveningStart, eveningEnd } },
+      { id: department?.id, input: { ...form, name, eveningStart, eveningEnd, saturdayEnd } },
       { onSuccess: onClose, onError: (err) => toast.error(getApiErrorMessage(err)) },
     )
   }
@@ -117,6 +120,20 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
               </div>
               <p className="text-xs text-muted-foreground">
                 Để trống nếu bộ phận không có ca tối.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Field>
+                <FieldLabel htmlFor="dept-saturdayEnd">Giờ về thứ 7</FieldLabel>
+                <Input
+                  id="dept-saturdayEnd"
+                  type="time"
+                  value={form.saturdayEnd ?? ''}
+                  onChange={(e) => setForm({ ...form, saturdayEnd: e.target.value || null })}
+                />
+              </Field>
+              <p className="text-xs text-muted-foreground">
+                Để trống nếu thứ 7 làm giờ bình thường.
               </p>
             </div>
           </FieldGroup>

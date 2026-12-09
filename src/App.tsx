@@ -27,6 +27,9 @@ const LeaveRequestsPage = lazy(() => import('@/pages/LeaveRequestsPage').then((m
 const OvertimeApprovalsPage = lazy(() =>
   import('@/pages/OvertimeApprovalsPage').then((m) => ({ default: m.OvertimeApprovalsPage })),
 )
+const LiveMonitorPage = lazy(() =>
+  import('@/pages/LiveMonitorPage').then((m) => ({ default: m.LiveMonitorPage })),
+)
 const DepartmentsPage = lazy(() => import('@/pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })))
 const WorkCalendarPage = lazy(() => import('@/pages/WorkCalendarPage').then((m) => ({ default: m.WorkCalendarPage })))
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })))
@@ -89,6 +92,7 @@ export default function App() {
               <Route path="/face" element={<FacePage />} />
             </Route>
             <Route path="/assistant" element={<AssistantPage />} />
+            <Route path="/live-monitor" element={<LiveMonitorPage />} />
             <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
               <Route path="/face/review" element={<FaceReviewPage />} />
             </Route>

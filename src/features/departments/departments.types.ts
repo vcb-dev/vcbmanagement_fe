@@ -12,6 +12,7 @@ export interface Department extends ShiftTimes {
   name: string
   eveningStart: string | null
   eveningEnd: string | null
+  saturdayEnd: string | null
   fullTimeCount: number
   partTimeCount: number
 }
@@ -20,6 +21,7 @@ export interface DepartmentInput extends ShiftTimes {
   name: string
   eveningStart: string | null
   eveningEnd: string | null
+  saturdayEnd: string | null
 }
 
 export interface LateThreshold {

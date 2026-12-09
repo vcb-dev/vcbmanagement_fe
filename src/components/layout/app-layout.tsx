@@ -115,7 +115,7 @@ function MenuButton() {
     <Button
       variant="ghost"
       size="icon"
-      className="size-11 shrink-0 md:hidden"
+      className="size-11 shrink-0 touch-manipulation md:hidden"
       onClick={() => setOpenMobile(true)}
       aria-label="Mở menu"
       aria-expanded={openMobile}

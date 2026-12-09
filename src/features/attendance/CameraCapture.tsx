@@ -1,10 +1,13 @@
-import { Camera, CameraOff, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
+import { CameraOff, Loader2, RotateCcw, ScanFace, SwitchCamera, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { attachCameraStream, getCameraStream, videoToJpeg } from '@/lib/camera'
 import { cn } from '@/lib/utils'
+
+/** Thời gian đếm ngược (giây) trước khi tự động chụp ảnh. */
+const AUTO_CAPTURE_SECONDS = 3
 
 /** Đủ nét để nhận mặt và nền văn phòng; ~300–600KB, dưới giới hạn 2MB của server. */
 const MAX_WIDTH = 1280
@@ -42,11 +45,18 @@ export function CameraCapture({
   const previewUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
   const mirrored = facing === 'user'
 
+  const [countdown, setCountdown] = useState<number | null>(null)
+  const onChangeRef = useRef(onChange)
+  useEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
+
   const stop = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     const video = videoRef.current
     if (video) video.srcObject = null
+    setCountdown(null)
   }
 
   useEffect(() => stop, [])
@@ -60,6 +70,43 @@ export function CameraCapture({
     document.addEventListener('visibilitychange', replay)
     return () => document.removeEventListener('visibilitychange', replay)
   }, [state])
+
+  // Đếm ngược 3s khi camera vừa mở rồi tự động chụp — model BE/AI kiểm tra ảnh thật hay màn hình.
+  useEffect(() => {
+    if (state !== 'live' || previewUrl) return
+    let cancelled = false
+    const t0 = window.setTimeout(() => !cancelled && setCountdown(AUTO_CAPTURE_SECONDS), 0)
+    const t1 = window.setTimeout(() => !cancelled && setCountdown(2), 1000)
+    const t2 = window.setTimeout(() => !cancelled && setCountdown(1), 2000)
+    const t3 = window.setTimeout(() => {
+      if (cancelled) return
+      setCountdown(null)
+      const video = videoRef.current
+      if (!video) return
+      void videoToJpeg(video, MAX_WIDTH, JPEG_QUALITY)
+        .then((blob) => {
+          if (cancelled) return
+          stop()
+          setState('idle')
+          onChangeRef.current(blob)
+        })
+        .catch(() => {
+          if (cancelled) return
+          stop()
+          const msg = 'Không lấy được ảnh. Hãy mở lại camera.'
+          setError(msg)
+          toast.error(msg)
+          setState('error')
+        })
+    }, AUTO_CAPTURE_SECONDS * 1000)
+    return () => {
+      cancelled = true
+      clearTimeout(t0)
+      clearTimeout(t1)
+      clearTimeout(t2)
+      clearTimeout(t3)
+    }
+  }, [state, previewUrl])
 
   useEffect(() => {
     if (!previewUrl) return
@@ -94,25 +141,6 @@ export function CameraCapture({
 
   const flipCamera = () => {
     void start(facingRef.current === 'user' ? 'environment' : 'user')
-  }
-
-  const capture = async () => {
-    const video = videoRef.current
-    if (!video) return
-    try {
-      const blob = await videoToJpeg(video, MAX_WIDTH, JPEG_QUALITY)
-      if (!blob) {
-        setError('Không lấy được ảnh. Hãy chụp lại.')
-        toast.error('Không lấy được ảnh. Hãy chụp lại.')
-        return
-      }
-      stop()
-      setState('idle')
-      onChange(blob)
-    } catch {
-      setError('Không lấy được ảnh. Hãy chụp lại.')
-      toast.error('Không lấy được ảnh. Hãy chụp lại.')
-    }
   }
 
   const clearPhoto = (e?: MouseEvent) => {
@@ -168,6 +196,14 @@ export function CameraCapture({
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <div className="aspect-square h-[72%] max-h-[14rem] w-auto rounded-full border-[3px] border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]" />
                 </div>
+                {countdown !== null && (
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-7xl font-bold tabular-nums text-white drop-shadow-lg">{countdown}</span>
+                    <span className="mt-2 max-w-[16rem] text-center text-sm font-medium text-white/90 drop-shadow">
+                      Nhìn thẳng. Đang phân biệt mặt thật và ảnh giơ qua màn hình.
+                    </span>
+                  </div>
+                )}
                 <Button
                   type="button"
                   size="icon"
@@ -243,16 +279,7 @@ export function CameraCapture({
           </Button>
         </div>
       ) : state === 'live' ? (
-        <div className="mt-auto grid shrink-0 grid-cols-[1fr_auto] gap-2">
-          <Button
-            type="button"
-            className="h-12 min-h-11 text-base max-md:bg-white max-md:text-zinc-900 max-md:hover:bg-zinc-100"
-            onClick={() => void capture()}
-            disabled={disabled}
-          >
-            <Camera />
-            Chụp ảnh
-          </Button>
+        <div className="mt-auto flex shrink-0 justify-center">
           <Button
             type="button"
             variant="ghost"

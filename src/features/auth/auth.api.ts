@@ -2,8 +2,16 @@ import { apiClient, clearCsrfMemory } from '@/lib/api-client'
 import type { ApiResponse, LoginPayload, User } from './auth.types'
 
 export const authApi = {
-  googleLoginUrl() {
-    return `${apiClient.defaults.baseURL}/auth/google`
+  googleLoginUrl(handoff?: string) {
+    const base = `${apiClient.defaults.baseURL}/auth/google`
+    return handoff ? `${base}?handoff=${handoff}` : base
+  },
+
+  async googleHandoff(handoff: string): Promise<User | null> {
+    const res = await apiClient.post<ApiResponse<{ status: 'pending' | 'done'; user?: User }>>('/auth/google/handoff', {
+      handoff,
+    })
+    return res.data.data.status === 'done' ? (res.data.data.user ?? null) : null
   },
 
   async providers(): Promise<{ google: boolean; password?: boolean }> {
