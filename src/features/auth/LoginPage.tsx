@@ -132,12 +132,14 @@ export function LoginPage() {
 
   if (me.data) return <Navigate to={from} replace />
 
-  if (handoffDone) {
+  if (handoffDone && !handoff) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground">
         <BrandMark className="h-16 max-w-[14rem]" />
         <p className="font-medium">Đăng nhập Google xong</p>
-        <p className="max-w-xs text-sm text-muted-foreground">Bấm “Xong” ở góc trên bên trái để quay lại ứng dụng VCB.</p>
+        <p className="max-w-xs text-sm text-muted-foreground">
+          Quay lại ứng dụng VCB trên màn hình chính. Phiên đăng nhập được lưu ở đó.
+        </p>
       </div>
     )
   }
@@ -247,7 +249,13 @@ export function LoginPage() {
               setGooglePending(true)
               const id = isStandalone() ? newHandoff() : null
               if (id) setHandoff(id)
-              window.location.assign(authApi.googleLoginUrl(id ?? undefined))
+              const url = authApi.googleLoginUrl(id ?? undefined)
+              if (id) {
+                const popup = window.open(url)
+                if (!popup) window.location.assign(url)
+              } else {
+                window.location.assign(url)
+              }
             }}
           >
             {googlePending ? <Loader2 className="animate-spin" /> : <GoogleMark />}
