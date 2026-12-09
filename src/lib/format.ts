@@ -3,7 +3,13 @@ const TIME_FMT = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-
 const DAY_FMT = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ })
 const WORK_DATE_SHORT = new Intl.DateTimeFormat('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' })
 const WORK_DATE_LONG = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
-const TODAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ })
+const TODAY_PARTS = new Intl.DateTimeFormat('en-US', {
+  timeZone: TZ,
+  calendar: 'gregory',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
 
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return '--:--'
@@ -53,7 +59,9 @@ export function formatWorkDate(ymd: string, opts?: { long?: boolean }): string {
 }
 
 export function todayYmd(): string {
-  return TODAY_FMT.format(new Date())
+  const parts = TODAY_PARTS.formatToParts(new Date())
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${pick('year')}-${pick('month')}-${pick('day')}`
 }
 
 export function shiftYmd(ymd: string, days: number): string {
