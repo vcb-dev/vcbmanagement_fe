@@ -68,8 +68,8 @@ export function useLeaveNotifications() {
   return useQuery({
     queryKey: LEAVE_NOTIFICATIONS_KEY,
     queryFn: async () => (await apiClient.get<{ data: LeaveNotifications }>('/leave-requests/notifications')).data.data,
-    staleTime: 15_000,
-    refetchInterval: 60_000,
+    staleTime: 60_000,
+    refetchInterval: 180_000,
     refetchOnWindowFocus: true,
   })
 }

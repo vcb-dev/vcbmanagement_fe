@@ -41,8 +41,8 @@ export function useOvertimeNotifications() {
   return useQuery({
     queryKey: OVERTIME_NOTIFICATIONS_KEY,
     queryFn: async () => (await apiClient.get<{ data: OvertimeNotifications }>('/overtime-approvals/notifications')).data.data,
-    staleTime: 15_000,
-    refetchInterval: 60_000,
+    staleTime: 60_000,
+    refetchInterval: 180_000,
     refetchOnWindowFocus: true,
   })
 }

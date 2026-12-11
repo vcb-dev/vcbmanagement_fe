@@ -12,7 +12,8 @@ export function useOvertimeReport(month: string) {
       const res = await apiClient.get<{ data: OvertimeReport }>('/timesheets/full-time/overtimes', { params: { month } })
       return res.data.data
     },
-    refetchInterval: 30_000,
+    refetchInterval: 180_000,
+    staleTime: 60_000,
   })
 }
 

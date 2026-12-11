@@ -12,8 +12,8 @@ export function usePendingNotices(enabled: boolean) {
     queryKey: PENDING_NOTICES_KEY,
     queryFn: async () => (await apiClient.get<{ data: PendingNotices }>('/absence-alerts/pending')).data.data,
     enabled,
-    staleTime: 15_000,
-    refetchInterval: 60_000,
+    staleTime: 45_000,
+    refetchInterval: 120_000,
     refetchOnWindowFocus: true,
   })
 }
