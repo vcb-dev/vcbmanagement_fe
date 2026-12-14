@@ -76,6 +76,9 @@ function Legend() {
         thiếu mốc
       </span>
       <span className="flex items-center gap-1.5">
+        <b className="font-normal tabular-nums underline decoration-dotted underline-offset-4">08:00</b>chấm trong ca nghỉ phép (không tính công)
+      </span>
+      <span className="flex items-center gap-1.5">
         <i className="size-1.5 rounded-full bg-sky-500" />
         giờ đã bổ sung
       </span>

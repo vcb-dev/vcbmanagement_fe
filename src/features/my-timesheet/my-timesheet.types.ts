@@ -144,6 +144,11 @@ export interface MyTimesheet {
    * `onlineFrom`: giờ bắt đầu đơn làm việc online trong ngày (ca chưa chấm từ giờ đó là công làm online, không vào công máy).
    */
   offsiteDays?: OffsiteDay[]
+  /**
+   * Ngày nghỉ phép có trừ phép năm theo đơn đã duyệt. Ca nghỉ phép chỉ tính công phép: lượt chấm ở ca đó (đi làm sớm
+   * hơn ngày trong đơn) không tính công máy, đi muộn, thiếu chấm. Máy chủ bản cũ không có.
+   */
+  leaveDays?: LeaveDay[]
   fullTime: FullTimeSummary | null
   partTime: PartTimeSummary | null
   leave: LeaveSummary | null
@@ -151,6 +156,22 @@ export interface MyTimesheet {
   live: PartTimeMonthSummary | null
   /** null = part-time, hoặc tài khoản không có bản chốt của tháng này. */
   confirmation: TimesheetConfirmation | null
+}
+
+/** Phần ngày nghỉ phép: cả ngày, buổi sáng (ca sáng) hoặc buổi chiều (ca chiều và ca tối). */
+export type LeavePart = 'full' | 'morning' | 'afternoon'
+
+/** Trạng thái ngắn của ngày nghỉ phép theo phần ngày. */
+export const LEAVE_PART_LABEL: Record<LeavePart, string> = {
+  full: 'Nghỉ phép',
+  morning: 'Nghỉ phép sáng',
+  afternoon: 'Nghỉ phép chiều',
+}
+
+/** Ngày nghỉ phép có trừ phép năm theo đơn đã duyệt. */
+export interface LeaveDay {
+  date: string
+  part: LeavePart
 }
 
 /** Ngày có đơn làm việc ngoài văn phòng đã duyệt. `onlineFrom` null / không có: không có đơn làm việc online. */

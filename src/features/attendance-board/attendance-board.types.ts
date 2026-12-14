@@ -1,6 +1,6 @@
 import type { EmploymentType, User } from '@/features/auth/auth.types'
 import { daysOfMonth } from '@/features/my-timesheet/day-status'
-import type { DayRecord } from '@/features/my-timesheet/my-timesheet.types'
+import type { DayRecord, LeavePart } from '@/features/my-timesheet/my-timesheet.types'
 import { formatDayMonth } from '@/lib/format'
 
 /**
@@ -38,6 +38,12 @@ export interface BoardDay {
    * `online`: cùng thứ tự, lượt được phủ thuộc đơn làm việc online. Máy chủ bản cũ không có.
    */
   offsite?: { from: string; slots: boolean[]; online?: boolean[] }
+  /**
+   * Nghỉ phép có trừ phép năm theo đơn đã duyệt: `part` cả ngày / sáng / chiều (chiều gồm cả ca tối), `slots` 6 lượt thuộc
+   * ca nghỉ phép. Ca đó chỉ tính công phép: giờ chấm (đi làm sớm hơn ngày trong đơn) vẫn hiện nhưng không tính công,
+   * đi muộn, thiếu chấm. Máy chủ bản cũ không có.
+   */
+  leave?: { part: LeavePart; slots: boolean[] }
 }
 
 export interface BoardPerson {
@@ -76,6 +82,11 @@ export interface BoardDayDetail extends BoardPerson {
   original: DayTimes | null
   /** Ca tối (vào, ra) và giờ gốc của nó, chỉ có khi ngày đó có giờ ca tối. */
   evening?: { times: DayTimes; original: DayTimes | null }
+  /**
+   * Nghỉ phép có trừ phép năm theo đơn đã duyệt (chiều gồm cả ca tối); null / không có khi không nghỉ (máy chủ bản cũ).
+   * Ca nghỉ phép chỉ tính công phép: giờ chấm ở ca đó không tính công, đi muộn, thiếu chấm.
+   */
+  leave?: LeavePart | null
   editable: boolean
   lockedReason: string | null
 }
@@ -113,6 +124,11 @@ export function slotOnlineOf(day: BoardDay | undefined, slot: number): boolean {
   return !!day?.offsite?.slots[slot] && !!day.offsite.online?.[slot]
 }
 
+/** Lượt này thuộc ca nghỉ phép (chỉ tính công phép, giờ chấm nếu có không tính công). */
+export function slotLeaveOf(day: BoardDay | undefined, slot: number): boolean {
+  return !!day?.leave?.slots[slot]
+}
+
 /** Chữ ngắn trong ô của lượt được đơn phủ. */
 export function offsiteSlotText(day: BoardDay | undefined, slot: number): string {
   return slotOnlineOf(day, slot) ? 'Online' : 'Ngoài VP'
@@ -140,7 +156,7 @@ export function missingSlots(day: BoardDay, today: string): boolean[] {
   if (!day.missingCount) return SLOT_PARTNER.map(() => false)
   const live = day.date === today
   return SLOT_PARTNER.map((partner, i) => {
-    if (slotTimeOf(day, i) !== null || slotTimeOf(day, partner) === null || slotOffsiteOf(day, i)) return false
+    if (slotTimeOf(day, i) !== null || slotTimeOf(day, partner) === null || slotOffsiteOf(day, i) || slotLeaveOf(day, i)) return false
     if (!live || i % 2 === 0) return true
     return SLOT_PARTNER.some((_, later) => later > i && slotTimeOf(day, later) !== null)
   })

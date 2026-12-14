@@ -11,7 +11,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import type { ShiftRecord } from '@/features/attendance/attendance.types'
+import { withoutLeave } from '@/features/my-timesheet/day-ledger'
 import { DAY_KIND_LABEL, DAY_KIND_STYLE, dayKind, daysOfMonth } from '@/features/my-timesheet/day-status'
+import { LEAVE_PART_LABEL } from '@/features/my-timesheet/my-timesheet.types'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDateTime, formatDayMonth, formatDuration, formatWorkDate } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
@@ -116,12 +118,18 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
   const [values, setValues] = useState<string[]>(() => current.map((t) => t ?? ''))
   const [note, setNote] = useState(adjustment?.note ?? '')
   const [confirmRestore, setConfirmRestore] = useState(false)
-  const kind = dayKind(record ?? undefined, detail.date === today)
+  // Ca nghỉ phép theo đơn chỉ tính công phép: loại ngày, muộn, về sớm chỉ tính các ca còn lại (cùng luật với BE).
+  const leave = detail.leave ?? null
+  const counted = record && leave ? withoutLeave(record, leave) : record
+  const kind = dayKind(counted ?? undefined, detail.date === today)
   // Admin, quản lý không bắt buộc chấm công: không báo thiếu chấm, đi muộn, về sớm.
   const exempt = detail.attendanceExempt
   const name = displayName(detail.user)
-  const evening = record?.evening ?? undefined
-  const shifts = [record?.morning, record?.morning, record?.afternoon, record?.afternoon, evening, evening]
+  const evening = counted?.evening ?? undefined
+  const shifts = [counted?.morning, counted?.morning, counted?.afternoon, counted?.afternoon, evening, evening]
+  const lateMinutes = leave
+    ? [counted?.morning, counted?.afternoon, counted?.evening].reduce((n, s) => n + (s?.lateMinutes ?? 0), 0)
+    : (record?.lateMinutes ?? 0)
   // Ca tối: bộ phận có ca tối, hoặc ngày đó (giờ đang dùng / giờ gốc) có giờ ca tối.
   const showEvening = !!schedule.evening || !!detail.evening
   const slotCount = showEvening ? 6 : 4
@@ -205,25 +213,40 @@ function DayForm({ detail, today }: { detail: BoardDayDetail; today: string }) {
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center gap-1.5">
+          {leave && (
+            <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+              {LEAVE_PART_LABEL[leave]}
+            </Badge>
+          )}
           {exempt ? (
             <Badge variant="secondary">Không bắt buộc chấm công</Badge>
           ) : (
-            <Badge variant="secondary" className={DAY_KIND_STYLE[kind]}>
-              {DAY_KIND_LABEL[kind]}
-            </Badge>
+            !(leave && kind === 'none') && (
+              <Badge variant="secondary" className={DAY_KIND_STYLE[kind]}>
+                {DAY_KIND_LABEL[kind]}
+              </Badge>
+            )
           )}
           {adjustment && (
             <Badge variant="secondary" className="bg-sky-500/10 text-sky-700 dark:text-sky-400">
               Đã bổ sung
             </Badge>
           )}
-          {!exempt && !!record?.lateMinutes && (
+          {!exempt && lateMinutes > 0 && (
             <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 dark:text-amber-400">
-              Muộn {formatDuration(record.lateMinutes)}
+              Muộn {formatDuration(lateMinutes)}
             </Badge>
           )}
           {detail.date === today && <span className="text-xs text-muted-foreground">Hôm nay, còn đang chấm công</span>}
         </div>
+
+        {leave && (
+          <p className="flex gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
+            <Info className="mt-px size-3.5 shrink-0" />
+            {leave === 'full' ? 'Cả ngày' : leave === 'morning' ? 'Buổi sáng' : 'Buổi chiều'} nghỉ phép theo đơn đã duyệt: chỉ tính
+            công phép. Giờ chấm ở {leave === 'full' ? 'các ca' : 'ca'} nghỉ phép (nếu có) không tính công, đi muộn, thiếu chấm.
+          </p>
+        )}
 
         {!editable && detail.lockedReason && (
           <p className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">

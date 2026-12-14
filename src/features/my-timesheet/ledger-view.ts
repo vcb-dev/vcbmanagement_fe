@@ -4,6 +4,7 @@ import type { WorkShift } from '@/features/part-time/part-time.types'
 import { formatDayMonth, formatDuration, formatTime, weekdayShort } from '@/lib/format'
 import { lateLevelLabel } from '@/lib/late-levels'
 import { SHIFT_NAME, isSunday, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
+import { LEAVE_PART_LABEL } from './my-timesheet.types'
 
 export type LedgerVariant = 'full_time' | 'part_time'
 
@@ -65,6 +66,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
     if (day.noLunch && s.key === 'morning' && which === 1) {
       return { ...EMPTY, caption: 'không chấm trưa', short: 'không chấm trưa' }
     }
+    if (s.onLeave) return { time: 'Nghỉ phép', state: 'normal', caption: 'theo đơn', tone: 'ok', short: 'nghỉ phép' }
     if (s.offsiteSlots?.[which]) {
       return s.offsiteOnline
         ? { time: 'Online', state: 'normal', caption: '80% lương', tone: 'info', short: 'online 80%' }
@@ -79,7 +81,11 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
   }
 
   const view: SlotView = { time: formatTime(iso), state: 'normal', caption: null, tone: 'muted', short: null }
-  if (which === 0 && s.lateMinutes > 0) {
+  if (s.onLeave) {
+    // Đi làm sớm hơn ngày trong đơn nghỉ phép: ca đó chỉ tính công phép, giờ chấm không tính công.
+    view.caption = 'nghỉ phép'
+    view.title = 'Ca nghỉ phép theo đơn đã duyệt: chỉ tính công phép, giờ chấm này không tính công, đi muộn, thiếu chấm'
+  } else if (which === 0 && s.lateMinutes > 0) {
     const level = s.lateLevel != null && thresholds.length ? ` · M${s.lateLevel}` : ''
     view.state = 'off'
     view.tone = 'warn'
@@ -106,6 +112,7 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
 
 /** Ca không có giờ vào, ra cụ thể (part-time làm online, hoặc giờ quản lý bổ sung): gộp hai ô thành một. */
 export function mergedShift(s: LedgerShift): { text: string; caption: string | null; tone: Tone } | null {
+  if (s.onLeave && !s.inAt && !s.outAt) return { text: 'Nghỉ phép', caption: 'theo đơn', tone: 'ok' }
   if (s.mode === 'online') return { text: 'Online', caption: s.workedMinutes ? formatDuration(s.workedMinutes) : null, tone: 'info' }
   if (s.mode === 'offsite' && !s.missing) return s.offsiteOnline
       ? { text: 'Online', caption: '80% lương', tone: 'info' }
@@ -135,6 +142,7 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   const early = sum(day.shifts, (s) => s.earlyMinutes)
   if (early > 0) return { text: `Về sớm ${formatDuration(early)}`, tone: 'warn' }
 
+  if (day.leavePart) return { text: LEAVE_PART_LABEL[day.leavePart], tone: 'ok' }
   if (day.offsiteFrom) {
     const online = day.offsiteOnlineFrom
     if (online === day.offsiteFrom) return { text: `Online 80% từ ${online}`, tone: 'info' }
