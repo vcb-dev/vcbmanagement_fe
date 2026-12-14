@@ -10,6 +10,7 @@ import {
   slotAdjustedOf,
   slotDeviationOf,
   slotOffsiteOf,
+  slotLeaveOf,
   slotOnlineOf,
   slotTimeOf,
   type BoardDay,
@@ -35,7 +36,16 @@ function Slot({ day, slot, missing }: { day: BoardDay | undefined; slot: number;
       )}
     >
       {time ? (
-        <span className={cn(off && 'font-semibold text-amber-600 dark:text-amber-400')}>{time}</span>
+        <span
+          className={cn(
+            off && 'font-semibold text-amber-600 dark:text-amber-400',
+            slotLeaveOf(day, slot) && 'text-muted-foreground underline decoration-dotted underline-offset-4',
+          )}
+        >
+          {time}
+        </span>
+      ) : slotLeaveOf(day, slot) ? (
+        <span className="text-[10px] leading-tight font-medium text-emerald-700 dark:text-emerald-400">Phép</span>
       ) : slotOffsiteOf(day, slot) ? (
         <span
           className={cn(
@@ -58,7 +68,9 @@ function Slot({ day, slot, missing }: { day: BoardDay | undefined; slot: number;
 function rowLabel(name: string, ymd: string, day: BoardDay | undefined, missing: boolean[]): string {
   const slots = SLOT_NAMES.map((slotName, i) => {
     const time = slotTimeOf(day, i)
+    if (time && slotLeaveOf(day, i)) return `${slotName} ${time} (ca nghỉ phép, không tính công)`
     if (time) return `${slotName} ${time}${slotDeviationOf(day, i) > 0 ? (i % 2 === 0 ? ' (muộn)' : ' (về sớm)') : ''}`
+    if (slotLeaveOf(day, i)) return `${slotName}: nghỉ phép`
     if (slotOffsiteOf(day, i)) return `${slotName}: ${slotOnlineOf(day, i) ? 'làm online 80% lương' : 'ngoài văn phòng'}`
     return missing[i] ? `${slotName}: thiếu` : null
   }).filter(Boolean)

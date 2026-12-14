@@ -13,6 +13,7 @@ import {
   slotAdjustedOf,
   slotDeviationOf,
   slotOffsiteOf,
+  slotLeaveOf,
   slotOnlineOf,
   slotTimeOf,
   type BoardDay,
@@ -103,6 +104,9 @@ export function DepartmentCell({ person, rowSpan, className }: { person: BoardPe
   )
 }
 
+/** Giờ chấm trong ca nghỉ phép: vẫn hiện nhưng mờ, gạch chân chấm để biết không tính công. */
+const LEAVE_TIME = 'text-muted-foreground underline decoration-dotted underline-offset-4'
+
 function deviationText(slot: number, minutes: number): string {
   return `${slot % 2 === 0 ? 'muộn' : 'về sớm'} ${formatDuration(minutes)}`
 }
@@ -113,8 +117,11 @@ function slotTitle(name: string, ymd: string, slot: number, day: BoardDay | unde
   const deviation = slotDeviationOf(day, slot)
   if (time) {
     parts.push(`${SLOT_NAMES[slot]} ${time}`)
+    if (slotLeaveOf(day, slot)) parts.push('ca nghỉ phép theo đơn: chỉ tính công phép, giờ này không tính công')
     if (deviation > 0) parts.push(deviationText(slot, deviation))
     if (slotAdjustedOf(day, slot)) parts.push('quản lý đã bổ sung')
+  } else if (slotLeaveOf(day, slot)) {
+    parts.push(`${SLOT_NAMES[slot]}: nghỉ phép theo đơn`)
   } else if (slotOffsiteOf(day, slot)) {
     parts.push(
       slotOnlineOf(day, slot)
@@ -167,7 +174,9 @@ function SlotCell({
         className="relative flex size-full items-center justify-center px-2 text-[13px] leading-none tabular-nums outline-none hover:bg-primary/5 hover:ring-1 hover:ring-primary hover:ring-inset focus-visible:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {time ? (
-          <span className={cn(off && 'font-semibold text-amber-600 dark:text-amber-400')}>{time}</span>
+          <span className={cn(off && 'font-semibold text-amber-600 dark:text-amber-400', slotLeaveOf(day, slot) && LEAVE_TIME)}>{time}</span>
+        ) : slotLeaveOf(day, slot) ? (
+          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">Phép</span>
         ) : slotOffsiteOf(day, slot) ? (
           <span
             className={cn(

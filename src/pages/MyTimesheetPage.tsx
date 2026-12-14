@@ -155,6 +155,7 @@ export function MyTimesheetPage() {
           dayOff,
           data.offsiteDays,
           data.profile.department?.name === 'Livestream',
+          data.leaveDays,
         )
   }, [data, isPartTime, month, today, ptDaysMap, records, dayOff])
 

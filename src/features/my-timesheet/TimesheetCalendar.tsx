@@ -247,8 +247,8 @@ function MetricCells({ variant, row, showMinutes }: { variant: LedgerVariant; ro
     const workdays = day.workdays ?? (day.dayOff || day.isToday ? null : 0)
     return (
       <>
-        {/* Ngày chưa có công có thể là phép, lễ do quản lý nhập, nên số 0 không tô đỏ. */}
-        <td className={cn(cell, workdays === 0 && !day.unpunched && 'text-rose-700 dark:text-rose-400')}>{workdays == null ? dash : num(workdays)}</td>
+        {/* Ngày chưa có công có thể là phép, lễ do quản lý nhập, nên số 0 không tô đỏ. Ngày nghỉ phép tính công phép riêng. */}
+        <td className={cn(cell, workdays === 0 && !day.unpunched && !day.leavePart && 'text-rose-700 dark:text-rose-400')}>{workdays == null ? dash : num(workdays)}</td>
         {showMinutes && (
           <td className={cn(cell, 'font-medium')}>{day.workedMinutes ? formatDuration(day.workedMinutes) : dash}</td>
         )}
@@ -401,7 +401,8 @@ function WeekTable({
 function ShiftLine({ day, s, thresholds }: { day: LedgerDay; s: LedgerShift; thresholds: readonly number[] }) {
   const merged = mergedShift(s)
   const views = merged ? null : [slotView(day, s, 0, thresholds), slotView(day, s, 1, thresholds)]
-  const notes = views ? views.flatMap((v) => (v.short ? [v.short] : [])) : merged?.caption ? [merged.caption] : []
+  // Hai lượt cùng ghi chú (vd cả ca nghỉ phép, cả ca ngoài VP) thì chỉ ghi một lần.
+  const notes = views ? [...new Set(views.flatMap((v) => (v.short ? [v.short] : [])))] : merged?.caption ? [merged.caption] : []
   const tone = views ? strongestTone(views.filter((v) => v.short).map((v) => v.tone)) : 'muted'
   return (
     <div className="mt-1.5 flex items-baseline gap-3 text-sm">
