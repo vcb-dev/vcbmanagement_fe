@@ -50,6 +50,18 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: '',
+    items: [
+      {
+        title: 'Chấm công của nhân sự',
+        url: '/team-board',
+        icon: UsersRound,
+        description: 'Xem giờ vào, giờ ra từng ngày của nhân sự bạn quản lý',
+        roles: ['leader'],
+      },
+    ],
+  },
+  {
     label: 'Tổng quan',
     items: [
       {
@@ -66,13 +78,6 @@ export const NAV_GROUPS: NavGroup[] = [
         description: 'Lịch chấm công và công tháng của bạn',
         // Admin và quản lý chỉ dùng các màn quản lý.
         roles: STAFF_ROLES,
-      },
-      {
-        title: 'Chấm công của nhân sự',
-        url: '/team-board',
-        icon: UsersRound,
-        description: 'Xem giờ vào, giờ ra từng ngày của nhân sự bạn quản lý',
-        roles: ['leader'],
       },
       {
         title: 'Feedback của tôi',
