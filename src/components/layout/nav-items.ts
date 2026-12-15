@@ -68,10 +68,10 @@ export const NAV_GROUPS: NavGroup[] = [
         roles: STAFF_ROLES,
       },
       {
-        title: 'Chấm công nhóm',
+        title: 'Chấm công của nhân sự',
         url: '/team-board',
         icon: UsersRound,
-        description: 'Xem giờ vào, giờ ra từng ngày của thành viên trong nhóm bạn quản lý',
+        description: 'Xem giờ vào, giờ ra từng ngày của nhân sự bạn quản lý',
         roles: ['leader'],
       },
       {

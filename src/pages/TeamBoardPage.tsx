@@ -165,7 +165,7 @@ export function TeamBoardPage() {
     <PageContainer>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-1.5">
-          <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Chấm công nhóm {formatMonth(month).toLowerCase()}</h2>
+          <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Chấm công của nhân sự {formatMonth(month).toLowerCase()}</h2>
           {board && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <RefreshCw className={isFetching ? 'size-3 animate-spin' : 'size-3'} />
