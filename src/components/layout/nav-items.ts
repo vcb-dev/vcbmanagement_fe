@@ -19,6 +19,7 @@ import {
   Sparkles,
   TriangleAlert,
   Users,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { UserRole } from '@/features/auth/auth.types'
@@ -65,6 +66,13 @@ export const NAV_GROUPS: NavGroup[] = [
         description: 'Lịch chấm công và công tháng của bạn',
         // Admin và quản lý chỉ dùng các màn quản lý.
         roles: STAFF_ROLES,
+      },
+      {
+        title: 'Chấm công nhóm',
+        url: '/team-board',
+        icon: UsersRound,
+        description: 'Xem giờ vào, giờ ra từng ngày của thành viên trong nhóm bạn quản lý',
+        roles: ['leader'],
       },
       {
         title: 'Feedback của tôi',

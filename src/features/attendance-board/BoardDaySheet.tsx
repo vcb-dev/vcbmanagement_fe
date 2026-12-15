@@ -27,7 +27,7 @@ import {
   type DayTimes,
 } from './attendance-board.types'
 import { BoardDayPhotos } from './BoardDayPhotos'
-import { useAdjustDay, useBoardDay, useRestoreDay } from './use-attendance-board'
+import { useAdjustDay, useBoardDay, useRestoreDay, type BoardScope } from './use-attendance-board'
 
 const NOTE_MAX = 500
 
@@ -357,6 +357,7 @@ export function BoardDaySheet({
   person,
   date,
   today,
+  scope = 'board',
   onDateChange,
   onClose,
 }: {
@@ -364,10 +365,12 @@ export function BoardDaySheet({
   person: BoardPerson
   date: string
   today: string
+  /** `team`: trưởng nhóm chỉ xem (không bổ sung giờ). */
+  scope?: BoardScope
   onDateChange: (date: string) => void
   onClose: () => void
 }) {
-  const { data, isPending, isError, error, refetch } = useBoardDay(person.user.id, date)
+  const { data, isPending, isError, error, refetch } = useBoardDay(person.user.id, date, scope)
   const days = daysOfMonth(month).filter((d) => d <= today)
   const index = days.indexOf(date)
 

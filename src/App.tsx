@@ -16,6 +16,7 @@ const AttendancePage = lazy(() => import('@/pages/AttendancePage').then((m) => (
 const AttendanceBoardPage = lazy(() =>
   import('@/pages/AttendanceBoardPage').then((m) => ({ default: m.AttendanceBoardPage })),
 )
+const TeamBoardPage = lazy(() => import('@/pages/TeamBoardPage').then((m) => ({ default: m.TeamBoardPage })))
 const AssistantPage = lazy(() => import('@/pages/AssistantPage').then((m) => ({ default: m.AssistantPage })))
 const FacePage = lazy(() => import('@/pages/FacePage').then((m) => ({ default: m.FacePage })))
 const FaceReviewPage = lazy(() => import('@/pages/FaceReviewPage').then((m) => ({ default: m.FaceReviewPage })))
@@ -93,6 +94,9 @@ export default function App() {
             </Route>
             <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/live-monitor" element={<LiveMonitorPage />} />
+            <Route element={<ProtectedRoute roles={['leader']} />}>
+              <Route path="/team-board" element={<TeamBoardPage />} />
+            </Route>
             <Route element={<ProtectedRoute roles={ADMIN_ROLES} />}>
               <Route path="/face/review" element={<FaceReviewPage />} />
             </Route>

@@ -5,15 +5,19 @@ import type { AdjustInput, AttendanceBoard, BoardDayDetail } from './attendance-
 /** Tự tải lại theo chu kỳ để thấy lượt chấm công mới của mọi người. */
 const REFRESH_MS = 30_000
 
-/** Key nằm dưới `attendance` để chấm công xong bảng tự tải lại. */
-const boardKey = (month: string) => ['attendance', 'board', month] as const
-const dayKey = (userId: string, date: string) => ['attendance', 'board-day', userId, date] as const
+/** `board`: quản lý xem mọi nhân sự (sửa được). `team`: trưởng nhóm chỉ xem nhóm mình. */
+export type BoardScope = 'board' | 'team'
+const basePath = (scope: BoardScope) => (scope === 'team' ? '/attendance/team' : '/attendance/board')
 
-export function useAttendanceBoard(month: string) {
+/** Key nằm dưới `attendance` để chấm công xong bảng tự tải lại. */
+const boardKey = (month: string, scope: BoardScope) => ['attendance', 'board', scope, month] as const
+const dayKey = (userId: string, date: string, scope: BoardScope) => ['attendance', 'board-day', scope, userId, date] as const
+
+export function useAttendanceBoard(month: string, scope: BoardScope = 'board') {
   return useQuery({
-    queryKey: boardKey(month),
+    queryKey: boardKey(month, scope),
     queryFn: async () => {
-      const res = await apiClient.get<{ data: AttendanceBoard }>('/attendance/board', { params: { month } })
+      const res = await apiClient.get<{ data: AttendanceBoard }>(basePath(scope), { params: { month } })
       return res.data.data
     },
     refetchInterval: REFRESH_MS,
@@ -21,11 +25,11 @@ export function useAttendanceBoard(month: string) {
   })
 }
 
-export function useBoardDay(userId: string, date: string) {
+export function useBoardDay(userId: string, date: string, scope: BoardScope = 'board') {
   return useQuery({
-    queryKey: dayKey(userId, date),
+    queryKey: dayKey(userId, date, scope),
     queryFn: async () => {
-      const res = await apiClient.get<{ data: BoardDayDetail }>(`/attendance/board/${userId}/${date}`)
+      const res = await apiClient.get<{ data: BoardDayDetail }>(`${basePath(scope)}/${userId}/${date}`)
       return res.data.data
     },
   })
@@ -36,7 +40,7 @@ export function useBoardDay(userId: string, date: string) {
  * Chi tiết ngày vừa lưu đã có từ server nên không tải lại.
  */
 async function applyDay(queryClient: QueryClient, detail: BoardDayDetail) {
-  queryClient.setQueryData(dayKey(detail.user.id, detail.date), detail)
+  queryClient.setQueryData(dayKey(detail.user.id, detail.date, 'board'), detail)
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['attendance', 'board'] }),
     queryClient.invalidateQueries({ queryKey: ['attendance', 'daily'] }),
