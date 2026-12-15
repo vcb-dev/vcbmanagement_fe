@@ -77,7 +77,7 @@ export function AppSidebar({ user }: { user: User }) {
       <SidebarContent>
         {groups.map((group) => (
           <NavSection
-            key={group.label || 'top'}
+            key={group.label || group.items[0]?.url || 'top'}
             group={group}
             pathname={pathname}
             iconMode={!isMobile && state === 'collapsed'}

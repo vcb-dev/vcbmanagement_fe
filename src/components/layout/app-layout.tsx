@@ -70,12 +70,12 @@ export function AppLayout() {
           </h1>
           <Breadcrumb className="hidden min-w-0 flex-1 md:block">
             <BreadcrumbList className="flex-nowrap">
-              {group && (
+              {group?.label ? (
                 <>
                   <BreadcrumbItem className="shrink-0">{group.label}</BreadcrumbItem>
                   <BreadcrumbSeparator className="shrink-0" />
                 </>
-              )}
+              ) : null}
               <BreadcrumbItem className="min-w-0">
                 <BreadcrumbPage className="truncate font-medium text-foreground">{page?.title ?? 'VCB Management'}</BreadcrumbPage>
               </BreadcrumbItem>
