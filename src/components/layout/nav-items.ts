@@ -83,23 +83,8 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'Nhân sự',
+    label: 'Chấm công',
     items: [
-      {
-        title: 'Theo dõi Livestream',
-        url: '/live-monitor',
-        icon: Radio,
-        description: 'Theo dõi chấm công nhân sự Livestream, xác nhận hoặc huỷ công',
-        roles: MANAGER_ROLES,
-        emails: ['tff1310@gmail.com'],
-      },
-      {
-        title: 'Duyệt đăng ký lại khuôn mặt',
-        url: '/face/review',
-        icon: ShieldCheck,
-        description: 'Duyệt khi nhân viên xin đăng ký khuôn mặt lần nữa',
-        roles: ADMIN_ROLES,
-      },
       {
         title: 'Bảng chấm công',
         url: '/attendance-board',
@@ -135,6 +120,26 @@ export const NAV_GROUPS: NavGroup[] = [
         description: 'Chốt công và trao đổi với nhân viên part-time',
         roles: MANAGER_ROLES,
       },
+    ],
+  },
+  {
+    label: 'Duyệt',
+    items: [
+      {
+        title: 'Theo dõi Livestream',
+        url: '/live-monitor',
+        icon: Radio,
+        description: 'Theo dõi chấm công nhân sự Livestream, xác nhận hoặc huỷ công',
+        roles: MANAGER_ROLES,
+        emails: ['tff1310@gmail.com'],
+      },
+      {
+        title: 'Duyệt đăng ký khuôn mặt',
+        url: '/face/review',
+        icon: ShieldCheck,
+        description: 'Duyệt khi nhân viên xin đăng ký khuôn mặt lần nữa',
+        roles: ADMIN_ROLES,
+      },
       {
         title: 'Duyệt đơn xin phép',
         url: '/leave-requests',
@@ -149,6 +154,11 @@ export const NAV_GROUPS: NavGroup[] = [
         description: 'Duyệt ảnh check-in / check-out tăng ca, chỉ tính tăng ca khi được duyệt',
         roles: LEAVE_REVIEWER_ROLES,
       },
+    ],
+  },
+  {
+    label: 'Cài đặt',
+    items: [
       {
         title: 'Phép năm',
         url: '/annual-leaves',

@@ -112,7 +112,7 @@ function NavSection({
 }) {
   const collapsible = !!group.label && group.items.length >= 4
   const active = group.items.some((item) => item.url === pathname)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(active)
   const showItems = !collapsible || iconMode || open
 
   return (
