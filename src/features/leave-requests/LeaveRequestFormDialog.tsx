@@ -12,12 +12,13 @@ import { useAttendanceToday } from '@/features/attendance/use-attendance'
 import { useMe } from '@/features/auth/use-auth'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { FEATURES } from '@/lib/features'
-import { todayYmd } from '@/lib/format'
+import { formatDayMonth, formatWorkDate, todayYmd } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import { AttachmentDropzone } from './AttachmentDropzone'
 import { LateQuotaCard } from './LateQuotaCard'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
+import { endTimeOf, leaveDaysBetween, leaveEnd, returnToWork, startHalfAt, startTimeOf, sundaysBetween, type EndPart } from './leave-range'
 import type { LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
 import { useApprovers, useCreateLeaveRequest, useLeaveRequestOptions } from './use-leave-requests'
 
@@ -25,6 +26,8 @@ const LAST_APPROVER_KEY = 'vcb.leave-requests.approver'
 /** Ô chọn người duyệt đang tạm ẩn (bật lại ở lib/features.ts). */
 const PICK_APPROVER = FEATURES.leaveApproverPicker
 const QUICK_DAYS = [0.5, 1, 2, 3]
+/** Như máy chủ: mỗi đơn nghỉ phép tối đa 60 ngày. */
+const MAX_LEAVE_DAYS = 60
 /** Đi muộn / về sớm: nhập theo phút (mặc định) hoặc theo giờ, gửi lên luôn là số phút. */
 type ExcuseUnit = 'minute' | 'hour'
 const EXCUSE_UNIT: Record<ExcuseUnit, { title: string; label: string; picks: number[]; perUnit: number }> = {
@@ -202,6 +205,28 @@ export function LeaveRequestFormDialog({
     return schedule.evening && minutes >= toMinutes(schedule.afternoonEnd.slice(0, 5)) ? 'ca tối' : 'ca chiều'
   }, [schedule, startTime])
 
+  /**
+   * Nghỉ phép: máy chủ chỉ nhận ngày, giờ bắt đầu và số ngày, nên "nghỉ đến" luôn suy ra từ số ngày (cùng cách tính với
+   * máy chủ, xem leave-range.ts). Chọn ngày / buổi nghỉ đến thì đổi lại số ngày; đổi giờ bắt đầu thì giữ số ngày.
+   */
+  const startHalf = startHalfAt(/^\d{2}:\d{2}$/.test(startTime) ? startTime : '08:00', schedule?.morningEnd)
+  const leaveTo = useMemo(
+    () => (type === 'leave' ? leaveEnd(startDate, startHalf, leaveDays) : null),
+    [type, startDate, startHalf, leaveDays],
+  )
+  const backAt = leaveTo ? returnToWork(leaveTo) : null
+  const skippedSundays = leaveTo ? sundaysBetween(startDate, leaveTo.date) : []
+
+  function changeLeaveEnd(date: string, part: EndPart) {
+    if (!date) return
+    const days = leaveDaysBetween(startDate, startHalf, date, part)
+    if (days === null) {
+      toast.error('Thời gian nghỉ đến phải sau lúc bắt đầu nghỉ.')
+      return
+    }
+    setLeaveDays(days)
+  }
+
   /** Số phút xin phép theo ô nhập và đơn vị đang chọn. */
   const excuseMinutes = Math.round(parseDecimal(excuseValue) * EXCUSE_UNIT[excuseUnit].perUnit)
 
@@ -232,6 +257,10 @@ export function LeaveRequestFormDialog({
     e.preventDefault()
     if (missingFields.length) {
       toast.error(`Còn thiếu: ${missingFields.join(', ')}.`)
+      return
+    }
+    if (type === 'leave' && leaveDays > MAX_LEAVE_DAYS) {
+      toast.error(`Mỗi đơn nghỉ phép tối đa ${MAX_LEAVE_DAYS} ngày.`)
       return
     }
     if (excuse && excuseMinutes > MAX_EXCUSE_MINUTES) {
@@ -335,6 +364,40 @@ export function LeaveRequestFormDialog({
 
             {type === 'leave' && (
               <section className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="text-xs font-medium">Nghỉ đến ngày</Label>
+                    <DateInput
+                      aria-label="Nghỉ đến ngày"
+                      value={leaveTo?.date ?? ''}
+                      min={startDate}
+                      onChange={(date) => changeLeaveEnd(date, leaveTo?.part ?? 'full')}
+                      className="flex w-full"
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="lr-end-part" className="text-xs font-medium">
+                      Đến
+                    </Label>
+                    <Select
+                      value={leaveTo?.part ?? 'full'}
+                      onValueChange={(part) => changeLeaveEnd(leaveTo?.date ?? startDate, part as EndPart)}
+                    >
+                      <SelectTrigger id="lr-end-part" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="morning">
+                          Hết buổi sáng{schedule ? ` (${endTimeOf({ date: leaveTo?.date ?? startDate, part: 'morning' }, schedule)})` : ''}
+                        </SelectItem>
+                        <SelectItem value="full">
+                          Hết ngày{schedule ? ` (${endTimeOf({ date: leaveTo?.date ?? startDate, part: 'full' }, schedule)})` : ''}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <Label htmlFor="lr-days" className="text-xs font-medium">
                     Số ngày nghỉ
@@ -353,7 +416,40 @@ export function LeaveRequestFormDialog({
                     />
                     <QuickPicks values={QUICK_DAYS} current={leaveDays} unit="ngày" onPick={setLeaveDays} />
                   </div>
-                  <p className="text-xs text-muted-foreground">Tính theo 0,5 ngày, không tính Chủ nhật.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Tính theo 0,5 ngày, không tính Chủ nhật. Nhập số ngày thì ngày nghỉ đến tự tính, chọn ngày nghỉ đến thì số ngày tự tính.
+                  </p>
+                  {leaveTo && backAt && (
+                    <div
+                      className={cn(
+                        'rounded-lg border px-3 py-2 text-xs leading-relaxed',
+                        leaveDays > MAX_LEAVE_DAYS ? 'border-destructive/50 bg-destructive/5 text-destructive' : 'bg-muted/40',
+                      )}
+                    >
+                      <p>
+                        Nghỉ <span className="font-medium">{formatNumber(leaveDays)} ngày</span>: từ{' '}
+                        <span className="font-medium">
+                          {startTime} {formatWorkDate(startDate)}
+                        </span>{' '}
+                        đến{' '}
+                        <span className="font-medium">
+                          {schedule ? endTimeOf(leaveTo, schedule) : leaveTo.part === 'morning' ? 'hết buổi sáng' : 'hết ngày'}{' '}
+                          {formatWorkDate(leaveTo.date)}
+                        </span>
+                        .
+                      </p>
+                      <p>
+                        Đi làm lại:{' '}
+                        <span className="font-medium">
+                          {schedule ? startTimeOf(backAt.half, schedule) : backAt.half === 'morning' ? 'buổi sáng' : 'buổi chiều'}{' '}
+                          {formatWorkDate(backAt.date)}
+                        </span>
+                        .
+                        {skippedSundays.length > 0 && ` Không tính Chủ nhật ${skippedSundays.map(formatDayMonth).join(', ')}.`}
+                      </p>
+                      {leaveDays > MAX_LEAVE_DAYS && <p>Mỗi đơn nghỉ phép tối đa {MAX_LEAVE_DAYS} ngày.</p>}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

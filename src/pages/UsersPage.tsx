@@ -222,7 +222,7 @@ export function UsersPage() {
     <PageContainer>
       <PageHeader
         title="Nhân sự"
-        description="Bộ phận quyết định giờ làm và mốc đi muộn. Người quản lý nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công."
+        description="Bộ phận quyết định giờ làm và mốc đi muộn. Người quản lý nhận cảnh báo khi nhân sự quá 10 phút chưa chấm công (trừ tài khoản Quản lý)."
         hideTitleOnPhone
         actions={
           canEdit ? (
