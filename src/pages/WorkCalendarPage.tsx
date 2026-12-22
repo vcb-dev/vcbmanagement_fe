@@ -18,6 +18,8 @@ import {
   isChanged,
   isDefaultDayOff,
   isDirty,
+  isHoliday,
+  salesStandardOf,
   type CalendarDay,
   type Draft,
   type DraftDay,
@@ -135,10 +137,14 @@ function CalendarEditor({
   const offDays = calendar.days.filter((d) => editOf(d, draft).dayOff)
   const workingSundays = calendar.days.filter((d) => isDefaultDayOff(d) && !editOf(d, draft).dayOff)
   const standard = calendar.days.length - offDays.length
+  // Kinh doanh đi làm cả Chủ nhật, được nghỉ 4 ngày bất kỳ: chỉ trừ ngày lễ chính, không trừ ngày nghỉ bù.
+  const holidays = offDays.filter((d) => isHoliday(editOf(d, draft))).length
+  const salesStandard = salesStandardOf(calendar, holidays)
+  const savedSalesStandard = calendar.salesStandardWorkdays ?? salesStandardOf(calendar, calendar.days.filter((d) => d.holiday).length)
   const changed = calendar.days.filter((d) => isChanged(d, draft))
   const atDefault = calendar.days.every((d) => {
     const e = editOf(d, draft)
-    return e.dayOff === isDefaultDayOff(d) && !e.note.trim()
+    return e.dayOff === isDefaultDayOff(d) && !isHoliday(e) && !e.note.trim()
   })
 
   function update(date: string, patch: Partial<DraftDay>) {
@@ -168,7 +174,18 @@ function CalendarEditor({
   const changeText = changed
     .map((d) => {
       const e = editOf(d, draft)
-      const state = e.dayOff !== d.dayOff ? (e.dayOff ? 'nghỉ' : 'đi làm') : 'sửa lý do'
+      const state =
+        e.dayOff !== d.dayOff
+          ? isHoliday(e)
+            ? 'nghỉ lễ'
+            : e.dayOff
+              ? 'nghỉ'
+              : 'đi làm'
+          : isHoliday(e) !== !!d.holiday
+            ? isHoliday(e)
+              ? 'thành ngày lễ'
+              : 'bỏ ngày lễ'
+            : 'sửa lý do'
       return `${dayName(d)} ${state}`
     })
     .join(' · ')
@@ -236,6 +253,23 @@ function CalendarEditor({
             )}
           </div>
 
+          <div className="border-t border-t-foreground/10 px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-[13px] font-medium">Kinh doanh</h3>
+              <p className="text-[13px] tabular-nums">
+                <span className="text-muted-foreground">
+                  {calendar.days.length} − {calendar.salesDaysOff ?? 4} nghỉ{holidays > 0 && ` − ${holidays} lễ`} ={' '}
+                </span>
+                <b className="font-semibold text-primary">{salesStandard}</b> <span className="text-muted-foreground">công chuẩn</span>
+              </p>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Đi làm cả Chủ nhật, được nghỉ {calendar.salesDaysOff ?? 4} ngày bất kỳ (kể cả nghỉ phép). Chỉ trừ ngày lễ chính,
+              không trừ ngày nghỉ bù.
+              {dirty && salesStandard !== savedSalesStandard && ` Đang lưu ${savedSalesStandard} công chuẩn.`}
+            </p>
+          </div>
+
           <div className="space-y-3 border-t border-t-foreground/10 px-2 py-3">
             <section aria-label="Ngày nghỉ">
               <div className="px-2">
@@ -246,13 +280,15 @@ function CalendarEditor({
               ) : (
                 <ul>
                   {offDays.map((d) => {
-                    const note = editOf(d, draft).note.trim()
+                    const e = editOf(d, draft)
+                    const note = e.note.trim()
+                    const reason = note || (isDefaultDayOff(d) ? 'Nghỉ mặc định' : 'Chưa ghi lý do')
                     return (
                       <DayRow
                         key={d.date}
                         day={d}
-                        text={note || (isDefaultDayOff(d) ? 'Nghỉ mặc định' : 'Chưa ghi lý do')}
-                        muted={!note}
+                        text={isHoliday(e) ? `Lễ chính · ${reason}` : reason}
+                        muted={!note && !isHoliday(e)}
                         onOpen={() => openFromList(d.date)}
                       />
                     )
@@ -299,8 +335,8 @@ function CalendarEditor({
               </Button>
             )}
             <p className="text-xs leading-5 text-muted-foreground">
-              Dùng ở Chốt công tháng và Công của tôi. Kinh doanh đủ công chuẩn mà làm vào Chủ nhật nghỉ được thêm 0,25 công
-              tăng ca mỗi ca.
+              Dùng ở Chốt công tháng và Công của tôi. Kinh doanh đủ công chuẩn (tính theo công đi làm, không tính phép, ngày lễ) thì
+              mỗi ca làm Chủ nhật được thêm 0,25 công tăng ca.
             </p>
           </div>
         </section>
@@ -324,6 +360,14 @@ function CalendarEditor({
                       {' '}
                       <span className="font-normal whitespace-nowrap text-muted-foreground tabular-nums">
                         · công chuẩn {calendar.standardWorkdays} → <b className="font-semibold text-primary">{standard}</b>
+                      </span>
+                    </>
+                  )}
+                  {salesStandard !== savedSalesStandard && (
+                    <>
+                      {' '}
+                      <span className="font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                        · Kinh doanh {savedSalesStandard} → <b className="font-semibold text-primary">{salesStandard}</b>
                       </span>
                     </>
                   )}
@@ -376,7 +420,7 @@ export function WorkCalendarPage() {
       <PageHeader
         title="Ngày nghỉ & công chuẩn"
         hideTitleOnPhone
-        description="Lịch chung toàn công ty: mặc định Chủ nhật nghỉ, các ngày khác đi làm. Công chuẩn của tháng là số ngày đi làm."
+        description="Lịch chung toàn công ty: mặc định Chủ nhật nghỉ, các ngày khác đi làm. Công chuẩn của tháng là số ngày đi làm; Kinh doanh là số ngày trong tháng − 4 − ngày lễ chính."
         actions={
           <MonthNav
             month={month}

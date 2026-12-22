@@ -45,6 +45,8 @@ export interface LeaveRequest {
   startShift: RequestShift
   leaveDays: number | null
   deductAnnualLeave: boolean | null
+  /** Nghỉ phép: số ngày nghỉ tính cả Chủ nhật (đơn của Kinh doanh). Máy chủ bản cũ không gửi. */
+  includeSundays?: boolean
   handover: string | null
   hours: number | null
   offsiteKind: OffsiteWorkKind | null
@@ -174,6 +176,13 @@ export interface LeaveNotifications {
 }
 
 /** Quỹ phút đi muộn có phép của chính mình trong một tháng (GET /leave-requests/late-quota). */
+/** `GET /leave-requests/options`: hình thức được gửi và cách tính số ngày nghỉ của người dùng. */
+export interface LeaveRequestOptions {
+  offsiteAllowed: boolean
+  /** Kinh doanh đi làm Chủ nhật: số ngày nghỉ tính cả Chủ nhật. Máy chủ bản cũ không gửi (bỏ Chủ nhật). */
+  leaveIncludesSundays?: boolean
+}
+
 export interface LateQuota {
   /** "YYYY-MM" */
   month: string

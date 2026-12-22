@@ -146,6 +146,8 @@ export function LeaveRequestFormDialog({
   const create = useCreateLeaveRequest()
   const { data: options } = useLeaveRequestOptions(open)
   const offsiteAllowed = options?.offsiteAllowed ?? true
+  /** Kinh doanh đi làm Chủ nhật: số ngày nghỉ tính cả Chủ nhật, nghỉ Chủ nhật thì đúng Chủ nhật. */
+  const includeSundays = options?.leaveIncludesSundays ?? false
 
   const schedule = today?.schedule
   const isPartTime = me?.employmentType === 'part_time'
@@ -211,15 +213,15 @@ export function LeaveRequestFormDialog({
    */
   const startHalf = startHalfAt(/^\d{2}:\d{2}$/.test(startTime) ? startTime : '08:00', schedule?.morningEnd)
   const leaveTo = useMemo(
-    () => (type === 'leave' ? leaveEnd(startDate, startHalf, leaveDays) : null),
-    [type, startDate, startHalf, leaveDays],
+    () => (type === 'leave' ? leaveEnd(startDate, startHalf, leaveDays, includeSundays) : null),
+    [type, startDate, startHalf, leaveDays, includeSundays],
   )
-  const backAt = leaveTo ? returnToWork(leaveTo) : null
-  const skippedSundays = leaveTo ? sundaysBetween(startDate, leaveTo.date) : []
+  const backAt = leaveTo ? returnToWork(leaveTo, includeSundays) : null
+  const skippedSundays = leaveTo && !includeSundays ? sundaysBetween(startDate, leaveTo.date) : []
 
   function changeLeaveEnd(date: string, part: EndPart) {
     if (!date) return
-    const days = leaveDaysBetween(startDate, startHalf, date, part)
+    const days = leaveDaysBetween(startDate, startHalf, date, part, includeSundays)
     if (days === null) {
       toast.error('Thời gian nghỉ đến phải sau lúc bắt đầu nghỉ.')
       return
@@ -417,7 +419,8 @@ export function LeaveRequestFormDialog({
                     <QuickPicks values={QUICK_DAYS} current={leaveDays} unit="ngày" onPick={setLeaveDays} />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Tính theo 0,5 ngày, không tính Chủ nhật. Nhập số ngày thì ngày nghỉ đến tự tính, chọn ngày nghỉ đến thì số ngày tự tính.
+                    Tính theo 0,5 ngày, {includeSundays ? 'tính cả Chủ nhật' : 'không tính Chủ nhật'}. Nhập số ngày thì ngày nghỉ đến
+                    tự tính, chọn ngày nghỉ đến thì số ngày tự tính.
                   </p>
                   {leaveTo && backAt && (
                     <div

@@ -8,6 +8,7 @@ import type {
   LeaveNotifications,
   LeaveRequestDetail,
   LeaveRequestListParams,
+  LeaveRequestOptions,
   LeaveRequestPage,
 } from './leave-requests.types'
 
@@ -113,15 +114,15 @@ export function useLateQuota(month: string, enabled: boolean) {
   })
 }
 
-/** Hình thức người dùng được gửi (Kinh doanh không gửi đơn làm việc ngoài văn phòng). Máy chủ bản cũ thì coi như được hết. */
+/** Hình thức người dùng được gửi, và đơn nghỉ phép có tính cả Chủ nhật không (Kinh doanh). Máy chủ bản cũ thì như trước. */
 export function useLeaveRequestOptions(enabled: boolean) {
   return useQuery({
     queryKey: [...KEY, 'options'],
     queryFn: async () => {
       try {
-        return (await apiClient.get<{ data: { offsiteAllowed: boolean } }>('/leave-requests/options')).data.data
+        return (await apiClient.get<{ data: LeaveRequestOptions }>('/leave-requests/options')).data.data
       } catch {
-        return { offsiteAllowed: true }
+        return { offsiteAllowed: true, leaveIncludesSundays: false }
       }
     },
     enabled,

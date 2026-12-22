@@ -8,6 +8,7 @@ import {
   editOf,
   isChanged,
   isDefaultDayOff,
+  isHoliday,
   type CalendarDay,
   type Draft,
   type DraftDay,
@@ -59,6 +60,7 @@ export function MonthDayGrid({
         const edit = editOf(day, draft)
         const changed = isChanged(day, draft)
         const note = edit.dayOff ? edit.note.trim() : ''
+        const holiday = isHoliday(edit)
         /** Chủ nhật đi làm: điều đáng chú ý nên có nhãn riêng. Ngày thường đi làm không cần chữ. */
         const workingSunday = !edit.dayOff && isDefaultDayOff(day)
         const open = openDate === day.date
@@ -69,7 +71,7 @@ export function MonthDayGrid({
               <button
                 type="button"
                 data-day={day.date}
-                aria-label={`${WEEKDAY_NAME[day.weekday]} ${Number(day.date.slice(8))}: ${edit.dayOff ? 'nghỉ' : 'đi làm'}${note ? `, ${note}` : ''}${changed ? ', chưa lưu' : ''}`}
+                aria-label={`${WEEKDAY_NAME[day.weekday]} ${Number(day.date.slice(8))}: ${holiday ? 'nghỉ lễ chính' : edit.dayOff ? 'nghỉ' : 'đi làm'}${note ? `, ${note}` : ''}${changed ? ', chưa lưu' : ''}`}
                 style={edit.dayOff ? OFF_HATCH : undefined}
                 className={cn(
                   CELL,
@@ -103,7 +105,7 @@ export function MonthDayGrid({
                           : 'text-primary sm:bg-primary/10',
                       )}
                     >
-                      {edit.dayOff ? 'Nghỉ' : 'Đi làm'}
+                      {holiday ? 'Nghỉ lễ' : edit.dayOff ? 'Nghỉ' : 'Đi làm'}
                     </span>
                     {note && (
                       <span className="hidden w-full truncate text-[11px] leading-tight font-medium text-foreground/75 sm:block" title={note}>

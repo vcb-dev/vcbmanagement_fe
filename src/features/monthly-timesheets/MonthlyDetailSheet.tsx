@@ -278,7 +278,9 @@ export function MonthlyDetailSheet({
               <Metric
                 label="Tổng công"
                 value={formatWorkdays(row.totalWorkdays)}
-                hint={`/ ${standardWorkdays} công chuẩn`}
+                hint={`/ ${formatWorkdays(row.standardWorkdays ?? standardWorkdays)} công chuẩn${
+                  row.standardWorkdays !== undefined && row.standardWorkdays !== standardWorkdays ? ' (Kinh doanh)' : ''
+                }`}
                 tone="text-primary"
               />
               <div className="rounded-lg border p-3">

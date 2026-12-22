@@ -1,6 +1,7 @@
 /**
  * Khoảng nghỉ của đơn nghỉ phép, tính cùng cách với máy chủ (`leaveCoverage` / `allocateLeaveDays` ở BE): đi từ ngày bắt
  * đầu, bỏ Chủ nhật, mỗi ngày 1 công; bắt đầu từ ca chiều thì ngày đầu chỉ nghỉ ca chiều; nửa ngày lẻ ở cuối là ca sáng.
+ * `includeSundays`: Kinh doanh đi làm Chủ nhật nên đơn tính cả Chủ nhật (máy chủ báo ở `/leave-requests/options`).
  * Máy chủ chỉ lưu ngày bắt đầu + số ngày, nên "nghỉ đến" luôn suy ra từ hai thứ đó.
  */
 
@@ -10,7 +11,7 @@ export type DayHalf = 'morning' | 'afternoon'
 export type EndPart = 'morning' | 'full'
 
 export interface LeaveEnd {
-  /** Ngày nghỉ cuối cùng, "YYYY-MM-DD" (không bao giờ là Chủ nhật). */
+  /** Ngày nghỉ cuối cùng, "YYYY-MM-DD" (không là Chủ nhật, trừ đơn tính cả Chủ nhật). */
   date: string
   part: EndPart
 }
@@ -43,14 +44,14 @@ export function startHalfAt(startTime: string, morningEnd = '12:00'): DayHalf {
 }
 
 /** Ngày nghỉ cuối và nghỉ tới hết buổi sáng hay hết ngày; null khi số ngày không hợp lệ. */
-export function leaveEnd(startDate: string, startHalf: DayHalf, days: number): LeaveEnd | null {
+export function leaveEnd(startDate: string, startHalf: DayHalf, days: number, includeSundays = false): LeaveEnd | null {
   let halves = Math.round(days * 2)
   if (!startDate || !(halves > 0) || halves !== days * 2) return null
   let day = startDate
   let first = true
   let end: LeaveEnd | null = null
   while (halves > 0) {
-    if (!isSunday(day)) {
+    if (includeSundays || !isSunday(day)) {
       const afternoonOnly = first && startHalf === 'afternoon'
       const take = Math.min(afternoonOnly ? 1 : 2, halves)
       // Lấy 2 nửa, hoặc chỉ nửa chiều của ngày đầu: nghỉ hết ngày. Nửa lẻ ở cuối là buổi sáng.
@@ -64,14 +65,20 @@ export function leaveEnd(startDate: string, startHalf: DayHalf, days: number): L
 }
 
 /**
- * Số ngày nghỉ từ lúc bắt đầu tới hết buổi sáng / hết ngày `endDate` (bỏ Chủ nhật), theo 0,5.
+ * Số ngày nghỉ từ lúc bắt đầu tới hết buổi sáng / hết ngày `endDate` (bỏ Chủ nhật, trừ khi `includeSundays`), theo 0,5.
  * null khi nghỉ đến trước (hoặc đúng lúc) bắt đầu.
  */
-export function leaveDaysBetween(startDate: string, startHalf: DayHalf, endDate: string, endPart: EndPart): number | null {
+export function leaveDaysBetween(
+  startDate: string,
+  startHalf: DayHalf,
+  endDate: string,
+  endPart: EndPart,
+  includeSundays = false,
+): number | null {
   if (!startDate || !endDate || endDate < startDate) return null
   let halves = 0
   for (let day = startDate; day <= endDate; day = nextDay(day)) {
-    if (isSunday(day)) continue
+    if (!includeSundays && isSunday(day)) continue
     const morning = !(day === startDate && startHalf === 'afternoon')
     const afternoon = !(day === endDate && endPart === 'morning')
     halves += (morning ? 1 : 0) + (afternoon ? 1 : 0)
@@ -79,11 +86,14 @@ export function leaveDaysBetween(startDate: string, startHalf: DayHalf, endDate:
   return halves > 0 ? halves / 2 : null
 }
 
-/** Lúc đi làm lại: chiều cùng ngày nếu chỉ nghỉ tới hết buổi sáng, không thì sáng ngày làm việc kế tiếp (bỏ Chủ nhật). */
-export function returnToWork(end: LeaveEnd): { date: string; half: DayHalf } {
+/**
+ * Lúc đi làm lại: chiều cùng ngày nếu chỉ nghỉ tới hết buổi sáng, không thì sáng ngày làm việc kế tiếp
+ * (bỏ Chủ nhật, trừ khi `includeSundays`: Kinh doanh đi làm cả Chủ nhật).
+ */
+export function returnToWork(end: LeaveEnd, includeSundays = false): { date: string; half: DayHalf } {
   if (end.part === 'morning') return { date: end.date, half: 'afternoon' }
   let day = nextDay(end.date)
-  while (isSunday(day)) day = nextDay(day)
+  while (!includeSundays && isSunday(day)) day = nextDay(day)
   return { date: day, half: 'morning' }
 }
 

@@ -256,12 +256,14 @@ export function MonthlyTimesheetsPage() {
           <MonthlyTimesheetList
             rows={pageRows}
             standardWorkdays={report.standardWorkdays}
+            salesStandardWorkdays={report.salesStandardWorkdays}
             onSelect={(id) => setSelected({ id })}
           />
         ) : (
           <MonthlyTimesheetTable
             rows={pageRows}
             standardWorkdays={report.standardWorkdays}
+            salesStandardWorkdays={report.salesStandardWorkdays}
             onSelect={(id, focus) => setSelected({ id, focus })}
             onSave={saveCell}
           />

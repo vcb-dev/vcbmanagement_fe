@@ -1,10 +1,10 @@
-import { CircleCheck, RotateCcw } from 'lucide-react'
+import { Check, CircleCheck, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatDayMonth } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { OFF_HATCH, WEEKDAY_NAME, isDefaultDayOff, type CalendarDay, type DraftDay } from './work-calendar.types'
+import { OFF_HATCH, WEEKDAY_NAME, isDefaultDayOff, isHoliday, type CalendarDay, type DraftDay } from './work-calendar.types'
 
 const OPTIONS = [
   { dayOff: false, label: 'Đi làm', hint: 'Có trong công chuẩn' },
@@ -13,7 +13,8 @@ const OPTIONS = [
 
 /**
  * Sửa một ngày trong khung mở ra cạnh ô lịch: chọn Đi làm / Nghỉ (hai ô chọn có hình ô lịch thu nhỏ, giống trên lịch),
- * ghi lý do nghỉ, hoặc về mặc định. Mọi thay đổi vào bản nháp; chỉ lưu khi bấm Lưu lịch ở thanh dưới cùng.
+ * đánh dấu ngày lễ chính (Kinh doanh cũng nghỉ), ghi lý do nghỉ, hoặc về mặc định. Mọi thay đổi vào bản nháp; chỉ lưu khi
+ * bấm Lưu lịch ở thanh dưới cùng.
  * Khung chia ba phần đầu / thân / chân như các khung khác của màn; `PopoverContent` để `p-0`.
  */
 export function DayEditor({
@@ -28,8 +29,9 @@ export function DayEditor({
   onDone: () => void
 }) {
   const fallbackOff = isDefaultDayOff(day)
-  const custom = edit.dayOff !== fallbackOff || edit.note.trim() !== ''
+  const custom = edit.dayOff !== fallbackOff || isHoliday(edit) || edit.note.trim() !== ''
   const noteId = `day-note-${day.date}`
+  const holiday = isHoliday(edit)
 
   return (
     <div>
@@ -53,7 +55,7 @@ export function DayEditor({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => onChange({ dayOff: o.dayOff })}
+                onClick={() => onChange(o.dayOff ? { dayOff: true } : { dayOff: false, holiday: false })}
                 className={cn(
                   'relative flex min-w-0 flex-col items-start gap-2 rounded-lg border p-2.5 text-left transition-colors outline-none',
                   'focus-visible:ring-2 focus-visible:ring-ring/50',
@@ -82,6 +84,36 @@ export function DayEditor({
         </div>
 
         {edit.dayOff && (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={holiday}
+            onClick={() => onChange({ holiday: !holiday })}
+            className={cn(
+              'flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors outline-none',
+              'focus-visible:ring-2 focus-visible:ring-ring/50',
+              holiday ? 'border-primary bg-primary/[0.04]' : 'border-foreground/15 hover:border-foreground/35 hover:bg-muted/40',
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border',
+                holiday ? 'border-primary bg-primary text-primary-foreground' : 'border-foreground/30 bg-card',
+              )}
+            >
+              {holiday && <Check className="size-3" strokeWidth={3} />}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm leading-5 font-medium">Ngày lễ chính</span>
+              <span className="block text-[11px] leading-4 text-muted-foreground">
+                Kinh doanh cũng nghỉ, trừ khỏi công chuẩn Kinh doanh. Ngày nghỉ bù quanh ngày lễ thì không chọn.
+              </span>
+            </span>
+          </button>
+        )}
+
+        {edit.dayOff && (
           <div className="space-y-1.5">
             <Label htmlFor={noteId} className="text-xs font-medium">
               Lý do nghỉ <span className="font-normal text-muted-foreground">· không bắt buộc</span>
@@ -105,7 +137,7 @@ export function DayEditor({
             variant="ghost"
             size="sm"
             className="text-muted-foreground hover:text-foreground pointer-coarse:h-10"
-            onClick={() => onChange({ dayOff: fallbackOff, note: '' })}
+            onClick={() => onChange({ dayOff: fallbackOff, holiday: false, note: '' })}
           >
             <RotateCcw />
             Về mặc định
