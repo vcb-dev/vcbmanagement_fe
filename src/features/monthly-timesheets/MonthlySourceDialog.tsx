@@ -4,7 +4,7 @@ const SOURCES = [
   ['Công máy, thiếu in/out, đi muộn', 'Tự động từ chấm công, tính lại mỗi lần tải trang'],
   ['Đi muộn', 'Tổng số phút muộn trong tháng. Ca có đơn xin đi muộn được duyệt được trừ vào 60 phút đi muộn có phép của tháng, hết thì tính như thường'],
   ['Làm online 80% lương', 'Tự cộng ca làm online 80% lương theo đơn đã duyệt; quản lý sửa được trên bảng hoặc trong chi tiết từng người'],
-  ['Ngày lễ', 'Quản lý nhập trên bảng hoặc trong chi tiết từng người'],
+  ['Ngày lễ', 'Tự cộng 1 công mỗi ngày lễ chính đánh dấu ở màn Ngày nghỉ & công chuẩn; quản lý sửa được trên bảng hoặc trong chi tiết từng người (vd người vào làm sau ngày lễ)'],
   ['Phép', 'Quản lý nhập, ghi thẳng vào phép tháng của phép năm nên số phép còn lại tự trừ'],
   ['Tăng ca', 'Quản lý nhập theo từng ngày trong chi tiết từng người'],
   ['Tổng công', 'Công máy + làm online 80% lương + ngày lễ + phép, do hệ thống tự tính'],

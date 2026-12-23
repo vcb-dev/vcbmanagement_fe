@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { creditNote, screenDayNote, type MonthScreenCalendar } from '@/features/work-calendar/month-screen'
 import { formatDayMonth, weekdayShort } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
@@ -74,7 +75,12 @@ function rowLabel(name: string, ymd: string, day: BoardDay | undefined, missing:
     if (slotOffsiteOf(day, i)) return `${slotName}: ${slotOnlineOf(day, i) ? 'làm online 80% lương' : 'ngoài văn phòng'}`
     return missing[i] ? `${slotName}: thiếu` : null
   }).filter(Boolean)
-  return [`${name} · ${weekdayShort(ymd)} ${formatDayMonth(ymd)}`, slots.length ? slots.join(', ') : 'không chấm công', 'bấm để xem chi tiết'].join(' · ')
+  return [
+    `${name} · ${weekdayShort(ymd)} ${formatDayMonth(ymd)}`,
+    slots.length ? slots.join(', ') : 'không chấm công',
+    ...(day?.creditMonth ? [`${creditNote(day.creditMonth)}, không cộng vào tháng này`] : []),
+    'bấm để xem chi tiết',
+  ].join(' · ')
 }
 
 /**
@@ -85,12 +91,18 @@ function rowLabel(name: string, ymd: string, day: BoardDay | undefined, missing:
 export function BoardDayList({
   rows,
   date,
+  month,
+  calendar,
   today,
   eveningDepartments,
   onSelect,
 }: {
   rows: BoardRow[]
   date: string
+  /** Tháng đang xem "YYYY-MM". */
+  month: string
+  /** Lịch ngày nghỉ và Chủ nhật làm bù của tháng (máy chủ bản cũ không có). */
+  calendar?: MonthScreenCalendar
   today: string
   /** Bộ phận có ca tối: đang xem nhân sự các bộ phận này thì có cột ca tối. */
   eveningDepartments?: ReadonlySet<string>
@@ -101,9 +113,11 @@ export function BoardDayList({
   const evening = items.some(({ row, day }) => !!day?.evening || (!!row.department && !!eveningDepartments?.has(row.department.id)))
   const grid = evening ? GRID_EVENING : GRID
   const slots = evening ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]
+  const note = screenDayNote(date, month, calendar)
 
   return (
     <div>
+      {note && <p className="border-b bg-primary/[0.04] px-3 py-1.5 text-xs text-muted-foreground">{note}</p>}
       <div className={cn(grid, 'grid-rows-[auto_auto] border-b border-b-foreground/20 bg-muted text-foreground')}>
         <div className="row-span-2 flex items-center px-3 text-sm font-semibold">Nhân sự</div>
         <div className={cn(HEAD, 'col-span-2 border-b py-1 text-xs font-semibold')}>Ca sáng</div>
@@ -145,9 +159,14 @@ export function BoardDayList({
                       {row.attendanceExempt && 'Không bắt buộc chấm · '}
                       {row.department?.name ?? 'Chưa gán bộ phận'}
                     </span>
+                    {day?.creditMonth && (
+                      <span className="mt-0.5 block text-[11px] leading-tight text-primary">{creditNote(day.creditMonth)}</span>
+                    )}
                   </span>
                   {slots.map((slot) => (
-                    <Slot key={slot} day={day} slot={slot} missing={missing[slot]} />
+                    <span key={slot} className={cn('contents', day?.creditMonth && '[&>span]:opacity-45')}>
+                      <Slot day={day} slot={slot} missing={missing[slot]} />
+                    </span>
                   ))}
                 </button>
               </li>
@@ -169,6 +188,8 @@ export function BoardDaySummary({ rows, date, today }: { rows: BoardRow[]; date:
       const day = row.days.find((d) => d.date === date)
       if (!day) continue
       if (day.times.some(Boolean) || day.evening?.times.some(Boolean)) punched += 1
+      // Ngày có công tính vào tháng khác (Chủ nhật làm bù) không tính thiếu mốc, vào muộn ở tháng này.
+      if (day.creditMonth) continue
       if (day.missingCount > 0) missing += 1
       if (day.lateCount > 0) late += 1
     }

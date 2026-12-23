@@ -28,7 +28,6 @@ import { WeekRangePicker } from '@/features/attendance-board/WeekRangePicker'
 import { WeeklySummaryTable } from '@/features/attendance-board/WeeklySummaryTable'
 import { eveningDepartmentIds } from '@/features/departments/departments.types'
 import { useDepartments } from '@/features/departments/use-departments'
-import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { FEATURES } from '@/lib/features'
@@ -110,8 +109,13 @@ export function AttendanceBoardPage() {
   const { data: departments = [] } = useDepartments()
   const eveningDepartments = useMemo(() => eveningDepartmentIds(departments), [departments])
   const rows = useMemo(() => board?.rows ?? [], [board])
-  const weeks = useMemo(() => weeksOfMonth(month), [month])
-  const days = useMemo(() => (mode === 'week' ? daysOfMonth(month) : rangeDays(month, weeks, range)), [mode, month, weeks, range])
+  // Chủ nhật làm bù ở tháng khác có công tính vào tháng này: thêm vào tuần đầu (hoặc tuần cuối).
+  const incoming = board?.calendar?.incoming
+  const weeks = useMemo(() => weeksOfMonth(month, incoming), [month, incoming])
+  const days = useMemo(
+    () => (mode === 'week' ? weeks.flatMap((w) => w.days) : rangeDays(month, weeks, range)),
+    [mode, month, weeks, range],
+  )
   const activeDay = days.includes(phoneDay) ? phoneDay : firstDay(days, today)
   const weekIndex = range === WHOLE_MONTH ? -1 : Number(range)
   const phoneDayView = !wide && mode === 'day'
@@ -303,6 +307,8 @@ export function AttendanceBoardPage() {
           <BoardDayList
             rows={pageRows}
             date={activeDay}
+            month={month}
+            calendar={board?.calendar}
             today={today}
             eveningDepartments={eveningDepartments}
             onSelect={(userId) => setSelected({ userId, date: activeDay })}
@@ -311,6 +317,8 @@ export function AttendanceBoardPage() {
           <AttendanceBoardTable
             rows={pageRows}
             days={days}
+            month={month}
+            calendar={board?.calendar}
             today={today}
             eveningDepartments={eveningDepartments}
             onSelectDay={(userId, date) => setSelected({ userId, date })}
@@ -333,6 +341,7 @@ export function AttendanceBoardPage() {
       {selected && selectedPerson && (
         <BoardDaySheet
           month={month}
+          extraDays={incoming}
           person={selectedPerson}
           date={selected.date}
           today={today}

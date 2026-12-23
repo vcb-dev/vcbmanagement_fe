@@ -4,7 +4,8 @@ import { formatDate, formatHoursMinutes } from '@/lib/format'
 import type { LateReport } from './late.types'
 
 export function LateSourceDialog({ report, onClose }: { report: LateReport; onClose: () => void }) {
-  const days = daysOfMonth(report.month)
+  // Chủ nhật làm bù ở tháng khác có công tính vào tháng này cũng nằm trong khoảng ngày.
+  const days = [...new Set([...daysOfMonth(report.month), ...(report.calendar?.incoming ?? [])])].sort()
   const { totalPeople, latePeople, lateCount, lateMinutes } = report.summary
   const rows = [
     ['Dòng nhân sự', `${totalPeople} người`],

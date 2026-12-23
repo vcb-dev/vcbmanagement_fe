@@ -18,7 +18,17 @@ import { cn } from '@/lib/utils'
 import { AttachmentDropzone } from './AttachmentDropzone'
 import { LateQuotaCard } from './LateQuotaCard'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
-import { endTimeOf, leaveDaysBetween, leaveEnd, returnToWork, startHalfAt, startTimeOf, sundaysBetween, type EndPart } from './leave-range'
+import {
+  endTimeOf,
+  leaveDaysBetween,
+  leaveEnd,
+  returnToWork,
+  startHalfAt,
+  startTimeOf,
+  sundaysBetween,
+  type EndPart,
+  type SundayRule,
+} from './leave-range'
 import type { LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
 import { useApprovers, useCreateLeaveRequest, useLeaveRequestOptions } from './use-leave-requests'
 
@@ -148,6 +158,11 @@ export function LeaveRequestFormDialog({
   const offsiteAllowed = options?.offsiteAllowed ?? true
   /** Kinh doanh đi làm Chủ nhật: số ngày nghỉ tính cả Chủ nhật, nghỉ Chủ nhật thì đúng Chủ nhật. */
   const includeSundays = options?.leaveIncludesSundays ?? false
+  /** Chủ nhật được tính vào số ngày nghỉ: mọi Chủ nhật (Kinh doanh), hoặc chỉ Chủ nhật làm bù (công ty đi làm). */
+  const sundayRule = useMemo<SundayRule>(
+    () => includeSundays || new Set(options?.makeupSundays ?? []),
+    [includeSundays, options?.makeupSundays],
+  )
 
   const schedule = today?.schedule
   const isPartTime = me?.employmentType === 'part_time'
@@ -213,15 +228,18 @@ export function LeaveRequestFormDialog({
    */
   const startHalf = startHalfAt(/^\d{2}:\d{2}$/.test(startTime) ? startTime : '08:00', schedule?.morningEnd)
   const leaveTo = useMemo(
-    () => (type === 'leave' ? leaveEnd(startDate, startHalf, leaveDays, includeSundays) : null),
-    [type, startDate, startHalf, leaveDays, includeSundays],
+    () => (type === 'leave' ? leaveEnd(startDate, startHalf, leaveDays, sundayRule) : null),
+    [type, startDate, startHalf, leaveDays, sundayRule],
   )
-  const backAt = leaveTo ? returnToWork(leaveTo, includeSundays) : null
-  const skippedSundays = leaveTo && !includeSundays ? sundaysBetween(startDate, leaveTo.date) : []
+  const backAt = leaveTo ? returnToWork(leaveTo, sundayRule) : null
+  const skippedSundays = leaveTo ? sundaysBetween(startDate, leaveTo.date, sundayRule) : []
+  /** Chủ nhật làm bù nằm trong khoảng nghỉ: tính như ngày thường. */
+  const makeupSundays =
+    leaveTo && !includeSundays ? (options?.makeupSundays ?? []).filter((d) => d >= startDate && d <= leaveTo.date) : []
 
   function changeLeaveEnd(date: string, part: EndPart) {
     if (!date) return
-    const days = leaveDaysBetween(startDate, startHalf, date, part, includeSundays)
+    const days = leaveDaysBetween(startDate, startHalf, date, part, sundayRule)
     if (days === null) {
       toast.error('Thời gian nghỉ đến phải sau lúc bắt đầu nghỉ.')
       return
@@ -419,8 +437,8 @@ export function LeaveRequestFormDialog({
                     <QuickPicks values={QUICK_DAYS} current={leaveDays} unit="ngày" onPick={setLeaveDays} />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Tính theo 0,5 ngày, {includeSundays ? 'tính cả Chủ nhật' : 'không tính Chủ nhật'}. Nhập số ngày thì ngày nghỉ đến
-                    tự tính, chọn ngày nghỉ đến thì số ngày tự tính.
+                    Tính theo 0,5 ngày, {includeSundays ? 'tính cả Chủ nhật' : 'không tính Chủ nhật (trừ Chủ nhật làm bù)'}. Nhập số
+                    ngày thì ngày nghỉ đến tự tính, chọn ngày nghỉ đến thì số ngày tự tính.
                   </p>
                   {leaveTo && backAt && (
                     <div
@@ -449,6 +467,8 @@ export function LeaveRequestFormDialog({
                         </span>
                         .
                         {skippedSundays.length > 0 && ` Không tính Chủ nhật ${skippedSundays.map(formatDayMonth).join(', ')}.`}
+                        {makeupSundays.length > 0 &&
+                          ` Chủ nhật ${makeupSundays.map(formatDayMonth).join(', ')} là ngày làm bù nên tính như ngày thường.`}
                       </p>
                       {leaveDays > MAX_LEAVE_DAYS && <p>Mỗi đơn nghỉ phép tối đa {MAX_LEAVE_DAYS} ngày.</p>}
                     </div>

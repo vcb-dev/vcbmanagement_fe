@@ -33,8 +33,10 @@ import {
   SHIFT_NAME,
   absentLabel,
   approvalLink,
+  dayOffOf,
   departmentKey,
   minutesText,
+  salesWorkOn,
   viNumber,
   type ListKey,
   type Overview,
@@ -184,14 +186,15 @@ function listLabel(list: ListKey, isToday: boolean): string {
 }
 
 /** Một dòng tóm tắt của nhóm đang mở, tính trên các dòng đã lọc theo bộ phận; "N đơn chờ duyệt" mở trang duyệt. */
-function listNote(list: ListKey, lists: Overview['lists'], isToday: boolean, isSunday: boolean): ReactNode {
+function listNote(list: ListKey, lists: Overview['lists'], isToday: boolean, dayOff: string | null): ReactNode {
   const waiting = (type: LeaveRequestType, n: number, none: ReactNode) =>
     n > 0 ? <PendingLink count={n} to={approvalLink({ type })} /> : none
   switch (list) {
     case 'absent':
-      return isSunday ? 'Chủ nhật không tính' : isToday ? 'Có thể chưa tới giờ vào ca' : 'Không có đơn xin phép'
+      if (dayOff) return salesWorkOn(dayOff) ? `${dayOff}: chỉ Kinh doanh phải đi làm` : `${dayOff} không tính`
+      return isToday ? 'Có thể chưa tới giờ vào ca' : 'Không có đơn xin phép'
     case 'optional': {
-      if (!lists.optional.length) return isSunday ? 'Chủ nhật không tính' : ''
+      if (!lists.optional.length) return dayOff ? `${dayOff} không tính` : ''
       const partTime = lists.optional.filter((i) => i.reason === 'part_time').length
       const exempt = lists.optional.length - partTime
       return [partTime && `${partTime} part-time`, exempt && `${exempt} admin / quản lý`].filter(Boolean).join(' · ')
@@ -370,7 +373,7 @@ export function PeoplePanel({
               ))}
             </SelectContent>
           </Select>
-          <span className="w-full text-[13px] text-muted-foreground sm:ml-auto sm:w-auto">{listNote(active, lists, isToday, data.isSunday)}</span>
+          <span className="w-full text-[13px] text-muted-foreground sm:ml-auto sm:w-auto">{listNote(active, lists, isToday, dayOffOf(data))}</span>
         </div>
 
         {/* Khung cuộn lấn sang lề phải của thẻ (-mr-3) rồi đệm lại (pr-3): chữ vẫn thẳng hàng với phần trên, thanh cuộn

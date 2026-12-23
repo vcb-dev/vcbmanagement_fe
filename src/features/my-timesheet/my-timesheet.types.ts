@@ -50,9 +50,15 @@ export interface FullTimeSummary {
   standardWorkdays: number
   /**
    * Các ngày nghỉ của tháng theo lịch ngày nghỉ (Chủ nhật nghỉ, ngày lễ…), kèm ghi chú nếu có.
+   * `makeupBy`: ngày nghỉ bù, Chủ nhật làm bù cho ngày này (máy chủ bản cũ không gửi).
    * Kinh doanh đi làm cả Chủ nhật nên chỉ có ngày lễ chính.
    */
-  daysOff: { date: string; note: string | null }[]
+  daysOff: { date: string; note: string | null; makeupBy?: string | null }[]
+  /**
+   * Chủ nhật làm bù chạm tới tháng này: `date` là Chủ nhật đi làm, `makeupFor` là ngày nghỉ được bù. Công của `date` tính vào
+   * tháng của `makeupFor`. Kinh doanh không áp dụng (rỗng). Máy chủ bản cũ không gửi.
+   */
+  makeups?: { date: string; makeupFor: string }[]
 }
 
 export interface SundayOvertimeStatus {

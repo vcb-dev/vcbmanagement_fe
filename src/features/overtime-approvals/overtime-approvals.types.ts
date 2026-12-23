@@ -38,6 +38,8 @@ export interface OvertimeApproval {
 
 export interface OvertimeApprovalPage extends Paginated<OvertimeApproval> {
   counts: Record<OvertimeApprovalStatus | 'all', number>
+  /** Số dòng chờ duyệt người xem duyệt được theo bộ lọc hiện tại (cho nút Duyệt tất cả). Máy chủ bản cũ không gửi. */
+  reviewablePending?: number
 }
 
 export interface OvertimeApprovalListParams {
@@ -61,4 +63,11 @@ export interface OvertimeNotifications {
     reviewNote: string | null
     reviewedAt: string
   }[]
+}
+
+/** Kết quả Duyệt tất cả: số dòng đã duyệt, bỏ qua (vừa có người khác xử lý), còn chờ (quá giới hạn một lần). */
+export interface ApproveAllResult {
+  approved: number
+  skipped: number
+  remaining: number
 }

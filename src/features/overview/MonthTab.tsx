@@ -31,7 +31,7 @@ export function MonthTab({ data, onSelectDate }: { data: MonthOverview; onSelect
       color: 'working',
       value: rateText(data.attendanceRate),
       note: `${working} lượt đi làm trong ${data.days} ngày`,
-      hint: 'Lượt đi làm (có chấm công hoặc làm ngoài văn phòng) trên lượt của mọi nhân sự đang hoạt động, không tính Chủ nhật nghỉ. Một lượt là một người trong một ngày.',
+      hint: 'Lượt đi làm (có chấm công hoặc làm ngoài văn phòng) trên lượt của mọi nhân sự đang hoạt động, không tính ngày nghỉ theo lịch (Chủ nhật, ngày lễ, nghỉ bù). Chủ nhật làm bù tính vào tháng của ngày được bù (trừ Kinh doanh, part-time). Một lượt là một người trong một ngày.',
     },
     {
       key: 'not-working',
@@ -82,7 +82,7 @@ export function MonthTab({ data, onSelectDate }: { data: MonthOverview; onSelect
   return (
     <div className="space-y-4">
       <StatGrid stats={stats} />
-      <TrendChart points={data.trend} onSelectDate={onSelectDate} />
+      <TrendChart points={data.trend} month={data.month} onSelectDate={onSelectDate} />
       <div className="grid gap-4 xl:grid-cols-3">
         <MonthDepartments className="xl:col-span-2" rows={data.departments} />
         <TopLateCard items={data.topLate} />

@@ -73,10 +73,13 @@ function useWidth<T extends HTMLElement>() {
  */
 export function TrendChart({
   points,
+  month,
   onSelectDate,
   className,
 }: {
   points: TrendPoint[]
+  /** Tháng đang xem: ngày ở tháng khác là Chủ nhật làm bù có công tính vào tháng này. */
+  month?: string
   onSelectDate: (date: string) => void
   className?: string
 }) {
@@ -102,7 +105,7 @@ export function TrendChart({
     <Card className={cn('min-w-0', className)}>
       <CardHeader>
         <CardTitle>Từng ngày trong tháng</CardTitle>
-        <CardDescription>Không tính Chủ nhật. Bấm một ngày để xem chi tiết.</CardDescription>
+        <CardDescription>Không tính ngày nghỉ theo lịch (Chủ nhật, ngày lễ, nghỉ bù). Bấm một ngày để xem chi tiết.</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" onClick={() => setShowTable((v) => !v)} aria-pressed={showTable}>
             <Table2 />
@@ -170,6 +173,7 @@ export function TrendChart({
               active={active}
               onActive={setActive}
               onSelectDate={onSelectDate}
+              month={month}
             />
           ) : (
             <div style={{ height: HEIGHT }} />
@@ -221,6 +225,7 @@ function Plot({
   active,
   onActive,
   onSelectDate,
+  month,
 }: {
   data: Point[]
   view: View
@@ -229,10 +234,11 @@ function Plot({
   active: number | null
   onActive: (index: number | null) => void
   onSelectDate: (date: string) => void
+  month?: string
 }) {
   const W = Math.max(280, width)
   const n = data.length
-  // Khe giữa hai tuần: hai ngày liền nhau trong dữ liệu cách nhau hơn một ngày (bỏ Chủ nhật).
+  // Khe giữa hai tuần: hai ngày liền nhau trong dữ liệu cách nhau hơn một ngày (bỏ ngày nghỉ).
   const breaks = data.map((p, i) => i > 0 && dayGap(data[i - 1].date, p.date) > 1)
   const before: number[] = []
   let acc = 0
@@ -436,14 +442,14 @@ function Plot({
             : { left: 0 }
         }
       >
-        {hovered && <DayTooltip point={hovered} view={view} />}
+        {hovered && <DayTooltip point={hovered} view={view} otherMonth={!!month && !hovered.date.startsWith(month)} />}
       </div>
     </>
   )
 }
 
 /** Mọi chỉ số của một ngày, chỉ số của góc nhìn đang chọn lên đầu. */
-function DayTooltip({ point: p, view }: { point: Point; view: View }) {
+function DayTooltip({ point: p, view, otherMonth }: { point: Point; view: View; otherMonth: boolean }) {
   const rows = {
     rate: { color: 'bg-primary', value: rateText(p.rate), label: `Tỷ lệ đi làm · ${p.working}/${p.working + p.notWorking}` },
     absent: { color: COLOR.absent, value: p.absent, label: 'Vắng không phép' },
@@ -464,6 +470,7 @@ function DayTooltip({ point: p, view }: { point: Point; view: View }) {
       <p className="mb-1.5 font-medium">
         {WEEKDAY_LONG[weekdayShort(p.date)]}, {formatDayMonth(p.date)}/{p.date.slice(0, 4)}
       </p>
+      {otherMonth && <p className="mb-1.5 text-muted-foreground">Chủ nhật làm bù, công tính vào tháng này</p>}
       {order.map((k) => (
         <p key={k} className="grid grid-cols-[0.75rem_auto_1fr] items-center gap-2 py-0.5">
           <span className={cn('h-0.5 w-3 rounded-full', rows[k].color)} aria-hidden />

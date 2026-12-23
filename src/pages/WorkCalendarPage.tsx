@@ -19,6 +19,10 @@ import {
   isDefaultDayOff,
   isDirty,
   isHoliday,
+  isOffIn,
+  isWorkingSunday,
+  makeupLinks,
+  makeupTargetError,
   salesStandardOf,
   type CalendarDay,
   type Draft,
@@ -26,7 +30,7 @@ import {
   type WorkCalendar,
 } from '@/features/work-calendar/work-calendar.types'
 import { getApiErrorMessage } from '@/lib/api-client'
-import { formatDayMonth, formatMonth, shiftMonth, todayYmd, weekdayShort } from '@/lib/format'
+import { formatDate, formatDayMonth, formatMonth, shiftMonth, todayYmd, weekdayShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /** Cấu hình trước được tối đa 12 tháng (vd nghỉ Tết). */
@@ -38,20 +42,25 @@ const PANEL_HEAD = 'border-b border-b-foreground/20 px-4 py-3'
 
 const dayName = (day: CalendarDay) => `${weekdayShort(day.date)} ${formatDayMonth(day.date)}`
 
+/** Ngày ở tháng khác thì ghi cả năm. */
+const dateIn = (ymd: string, month: string) => (ymd.startsWith(month) ? formatDayMonth(ymd) : formatDate(ymd))
+
 /**
  * Một dòng trong tóm tắt: ngày + nhãn thứ (như lịch Công của tôi) và lý do; bấm để mở khung sửa của ngày đó trên lịch.
- * `tone`: `working` cho Chủ nhật đi làm (nhãn thứ màu xanh).
+ * `tone`: `working` cho Chủ nhật đi làm (nhãn thứ màu xanh). `warn`: chữ màu cảnh báo (Chủ nhật chưa chọn ngày được bù).
  */
 function DayRow({
   day,
   text,
   muted,
+  warn,
   tone,
   onOpen,
 }: {
   day: CalendarDay
   text: string
   muted?: boolean
+  warn?: boolean
   tone?: 'working'
   onOpen: () => void
 }) {
@@ -61,7 +70,7 @@ function DayRow({
         type="button"
         onClick={onOpen}
         aria-label={`${dayName(day)}: ${text}. Mở để sửa`}
-        className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-2.5"
+        className="flex w-full items-baseline gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-2.5"
       >
         <span className="w-10 shrink-0 text-[13px] font-semibold tabular-nums">{formatDayMonth(day.date)}</span>
         <span
@@ -76,7 +85,16 @@ function DayRow({
         >
           {weekdayShort(day.date)}
         </span>
-        <span className={cn('min-w-0 flex-1 truncate text-[13px]', muted && 'text-muted-foreground')}>{text}</span>
+        <span
+          className={cn(
+            'line-clamp-2 min-w-0 flex-1 text-[13px] text-pretty',
+            muted && 'text-muted-foreground',
+            warn && 'text-amber-700 dark:text-amber-400',
+          )}
+          title={text}
+        >
+          {text}
+        </span>
       </button>
     </li>
   )
@@ -134,9 +152,17 @@ function CalendarEditor({
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
-  const offDays = calendar.days.filter((d) => editOf(d, draft).dayOff)
-  const workingSundays = calendar.days.filter((d) => isDefaultDayOff(d) && !editOf(d, draft).dayOff)
-  const standard = calendar.days.length - offDays.length
+  const links = makeupLinks(calendar, draft)
+  const offDays = calendar.days.filter((d) => isOffIn(d, editOf(d, draft), links))
+  const workingSundays = calendar.days.filter((d) => isWorkingSunday(d, editOf(d, draft)))
+  /** Chủ nhật vừa chuyển sang đi làm mà chưa chọn ngày được bù: chưa lưu được. */
+  const missingMakeup = workingSundays.filter((d) => !editOf(d, draft).makeupFor && (d.dayOff || !!d.makeupFor))
+  /** Lý do không chọn được ngày được bù của Chủ nhật đang đi làm, null khi chọn được (hoặc chưa chọn). */
+  const makeupError = (sunday: string) => makeupTargetError(calendar, draft, links, sunday, draft[sunday]?.makeupFor ?? '')
+  /** Chủ nhật chọn ngày được bù không hợp lệ (Chủ nhật, ngày lễ, ngày đã có Chủ nhật khác bù): chưa lưu được. */
+  const invalidMakeup = workingSundays.filter((d) => makeupError(d.date))
+  // Công Chủ nhật làm bù tính vào tháng của ngày được bù: trừ Chủ nhật bù cho tháng khác, cộng Chủ nhật tháng khác bù cho tháng này.
+  const standard = calendar.days.length - offDays.length - links.outgoing.length + links.incoming.length
   // Kinh doanh đi làm cả Chủ nhật, được nghỉ 4 ngày bất kỳ: chỉ trừ ngày lễ chính, không trừ ngày nghỉ bù.
   const holidays = offDays.filter((d) => isHoliday(editOf(d, draft))).length
   const salesStandard = salesStandardOf(calendar, holidays)
@@ -161,6 +187,11 @@ function CalendarEditor({
   }
 
   function submit() {
+    const blocked = missingMakeup[0] ?? invalidMakeup[0]
+    if (blocked) {
+      openFromList(blocked.date)
+      return
+    }
     setOpenDate(null)
     save.mutate(draftInput(calendar, draft), {
       onSuccess: (saved) => {
@@ -174,18 +205,23 @@ function CalendarEditor({
   const changeText = changed
     .map((d) => {
       const e = editOf(d, draft)
+      const working = isWorkingSunday(d, e)
       const state =
-        e.dayOff !== d.dayOff
-          ? isHoliday(e)
-            ? 'nghỉ lễ'
-            : e.dayOff
-              ? 'nghỉ'
-              : 'đi làm'
-          : isHoliday(e) !== !!d.holiday
+        working && e.makeupFor !== (d.makeupFor ?? '')
+          ? e.makeupFor
+            ? `làm bù cho ${dateIn(e.makeupFor, calendar.month)}`
+            : 'đi làm, chưa chọn ngày bù'
+          : e.dayOff !== (d.dayOff && !d.makeupBy)
             ? isHoliday(e)
-              ? 'thành ngày lễ'
-              : 'bỏ ngày lễ'
-            : 'sửa lý do'
+              ? 'nghỉ lễ'
+              : e.dayOff
+                ? 'nghỉ'
+                : 'đi làm'
+            : isHoliday(e) !== !!d.holiday
+              ? isHoliday(e)
+                ? 'thành ngày lễ'
+                : 'bỏ ngày lễ'
+              : 'sửa lý do'
       return `${dayName(d)} ${state}`
     })
     .join(' · ')
@@ -199,7 +235,9 @@ function CalendarEditor({
               <h2 id="calendar-title" className="text-base font-semibold">
                 Lịch {formatMonth(calendar.month).toLowerCase()}
               </h2>
-              <p className="text-[13px] text-muted-foreground">Bấm vào một ngày để đổi đi làm hoặc nghỉ.</p>
+              <p className="text-[13px] text-muted-foreground">
+                Bấm vào một ngày để đổi đi làm hoặc nghỉ. Chủ nhật đi làm là làm bù cho một ngày nghỉ.
+              </p>
             </div>
             <ul aria-label="Chú thích" className="flex items-center gap-3.5 text-xs text-muted-foreground">
               <li className="flex items-center gap-1.5">
@@ -217,8 +255,11 @@ function CalendarEditor({
           </div>
           <div className="p-2.5 sm:p-3">
             <MonthDayGrid
+              month={calendar.month}
               days={calendar.days}
               draft={draft}
+              links={links}
+              makeupError={makeupError}
               today={today}
               openDate={openDate}
               onOpenDate={setOpenDate}
@@ -237,12 +278,27 @@ function CalendarEditor({
 
           <div className="px-4 pt-4 pb-3">
             <p className="sr-only">
-              {calendar.days.length} ngày trừ {offDays.length} ngày nghỉ bằng {standard} công chuẩn
+              {calendar.days.length} ngày trừ {offDays.length} ngày nghỉ
+              {links.outgoing.length > 0 && `, trừ ${links.outgoing.length} Chủ nhật làm bù có công tính vào tháng khác`}
+              {links.incoming.length > 0 && `, cộng ${links.incoming.length} Chủ nhật tháng khác làm bù cho tháng này`} bằng {standard} công
+              chuẩn
             </p>
-            <div aria-hidden className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-start gap-x-2 text-center">
+            <div aria-hidden className="flex items-start justify-between gap-x-2 text-center">
               <Term value={calendar.days.length} label="ngày" />
               <Op>−</Op>
               <Term value={offDays.length} label="ngày nghỉ" />
+              {links.outgoing.length > 0 && (
+                <>
+                  <Op>−</Op>
+                  <Term value={links.outgoing.length} label="bù tháng khác" />
+                </>
+              )}
+              {links.incoming.length > 0 && (
+                <>
+                  <Op>+</Op>
+                  <Term value={links.incoming.length} label="bù từ tháng khác" />
+                </>
+              )}
               <Op>=</Op>
               <Term value={standard} label="công chuẩn" strong />
             </div>
@@ -282,13 +338,20 @@ function CalendarEditor({
                   {offDays.map((d) => {
                     const e = editOf(d, draft)
                     const note = e.note.trim()
+                    const by = links.byTarget.get(d.date)
                     const reason = note || (isDefaultDayOff(d) ? 'Nghỉ mặc định' : 'Chưa ghi lý do')
                     return (
                       <DayRow
                         key={d.date}
                         day={d}
-                        text={isHoliday(e) ? `Lễ chính · ${reason}` : reason}
-                        muted={!note && !isHoliday(e)}
+                        text={
+                          by
+                            ? `Nghỉ bù · CN ${dateIn(by, calendar.month)} làm bù${note ? ` · ${note}` : ''}`
+                            : isHoliday(e)
+                              ? `Lễ chính · ${reason}`
+                              : reason
+                        }
+                        muted={!note && !isHoliday(e) && !by}
                         onOpen={() => openFromList(d.date)}
                       />
                     )
@@ -298,21 +361,33 @@ function CalendarEditor({
             </section>
 
             {workingSundays.length > 0 && (
-              <section aria-label="Chủ nhật đi làm">
+              <section aria-label="Chủ nhật làm bù">
                 <div className="px-2">
-                  <GroupTitle title="Chủ nhật đi làm" count={workingSundays.length} />
+                  <GroupTitle title="Chủ nhật làm bù" count={workingSundays.length} />
                 </div>
                 <ul>
-                  {workingSundays.map((d) => (
-                    <DayRow
-                      key={d.date}
-                      day={d}
-                      text="Tính như ngày thường"
-                      muted
-                      tone="working"
-                      onOpen={() => openFromList(d.date)}
-                    />
-                  ))}
+                  {workingSundays.map((d) => {
+                    const target = editOf(d, draft).makeupFor
+                    const other = !!target && !target.startsWith(calendar.month)
+                    const error = makeupError(d.date)
+                    return (
+                      <DayRow
+                        key={d.date}
+                        day={d}
+                        text={
+                          error
+                            ? `${weekdayShort(target)} ${dateIn(target, calendar.month)}: ${error}`
+                            : target
+                              ? `Bù cho ${weekdayShort(target)} ${dateIn(target, calendar.month)}${other ? ` · công tính vào ${formatMonth(target.slice(0, 7)).toLowerCase()}` : ''}`
+                              : 'Chưa chọn ngày được bù'
+                        }
+                        muted={!!target && !error}
+                        warn={!target || !!error}
+                        tone="working"
+                        onOpen={() => openFromList(d.date)}
+                      />
+                    )
+                  })}
                 </ul>
               </section>
             )}
@@ -335,8 +410,9 @@ function CalendarEditor({
               </Button>
             )}
             <p className="text-xs leading-5 text-muted-foreground">
-              Dùng ở Chốt công tháng và Công của tôi. Kinh doanh đủ công chuẩn (tính theo công đi làm, không tính phép, ngày lễ) thì
-              mỗi ca làm Chủ nhật được thêm 0,25 công tăng ca.
+              Dùng ở Chốt công tháng và Công của tôi. Chủ nhật đi làm là làm bù: ngày được bù thành ngày nghỉ bù, công Chủ nhật đó
+              tính vào tháng của ngày được bù, đơn xin phép ngày đó tính như ngày thường. Kinh doanh không áp dụng làm bù; đủ công
+              chuẩn (tính theo công đi làm, không tính phép, ngày lễ) thì mỗi ca làm Chủ nhật được thêm 0,25 công tăng ca.
             </p>
           </div>
         </section>
@@ -376,6 +452,16 @@ function CalendarEditor({
               <p className="truncate pl-4 text-xs text-muted-foreground" title={changeText}>
                 {changeText}
               </p>
+              {missingMakeup.length > 0 && (
+                <p className="mt-0.5 pl-4 text-xs text-amber-700 dark:text-amber-400">
+                  Chọn ngày được bù cho Chủ nhật {missingMakeup.map((d) => formatDayMonth(d.date)).join(', ')} trước khi lưu.
+                </p>
+              )}
+              {invalidMakeup.length > 0 && (
+                <p className="mt-0.5 pl-4 text-xs text-amber-700 dark:text-amber-400">
+                  Chọn lại ngày được bù cho Chủ nhật {invalidMakeup.map((d) => formatDayMonth(d.date)).join(', ')}.
+                </p>
+              )}
               {calendar.monthEnded && (
                 <p className="mt-0.5 pl-4 text-xs text-amber-700 dark:text-amber-400">
                   Tháng đã qua: bản chốt đã xác nhận mà đổi số công sẽ về Chờ xác nhận.
@@ -420,7 +506,7 @@ export function WorkCalendarPage() {
       <PageHeader
         title="Ngày nghỉ & công chuẩn"
         hideTitleOnPhone
-        description="Lịch chung toàn công ty: mặc định Chủ nhật nghỉ, các ngày khác đi làm. Công chuẩn của tháng là số ngày đi làm; Kinh doanh là số ngày trong tháng − 4 − ngày lễ chính."
+        description="Lịch chung toàn công ty: mặc định Chủ nhật nghỉ, các ngày khác đi làm; Chủ nhật đi làm là làm bù cho một ngày nghỉ (công tính vào tháng của ngày được bù). Công chuẩn của tháng là số ngày đi làm; Kinh doanh là số ngày trong tháng − 4 − ngày lễ chính."
         actions={
           <MonthNav
             month={month}

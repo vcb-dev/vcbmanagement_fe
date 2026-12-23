@@ -5,8 +5,10 @@ import {
   ALL_DEPARTMENTS,
   OPTIONAL_LABEL,
   approvalLink,
+  dayOffOf,
   minutesText,
   pct,
+  salesWorkOn,
   workSplit,
   type ListKey,
   type Overview,
@@ -22,6 +24,11 @@ export function DayTab({ data, isToday }: { data: Overview; isToday: boolean }) 
   const [department, setDepartment] = useState(ALL_DEPARTMENTS)
   const s = data.summary
   const { working, notWorking, scheduled } = workSplit(s.statuses)
+  // Ngày nghỉ theo lịch công ty. Kinh doanh chỉ nghỉ Chủ nhật và ngày lễ chính, nên ngày nghỉ bù / ngày nghỉ khác họ vẫn
+  // phải đi làm; Chủ nhật làm bù thì ngược lại, chỉ Kinh doanh nghỉ.
+  const dayOff = dayOffOf(data)
+  const salesWork = salesWorkOn(dayOff)
+  const off = s.statuses.off
 
   function showPeople() {
     document.getElementById('overview-people')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -46,13 +53,15 @@ export function DayTab({ data, isToday }: { data: Overview; isToday: boolean }) 
       unit: `/ ${scheduled} người`,
       note:
         scheduled === 0
-          ? data.isSunday
-            ? 'Chủ nhật, không ai đi làm'
+          ? dayOff
+            ? `${dayOff}, không ai đi làm`
             : 'Chưa có nhân sự'
           : `${pct(working, scheduled)} nhân sự${s.statuses.offsite ? ` · ${s.statuses.offsite} làm ngoài VP` : ''}`,
-      hint: data.isSunday
-        ? `Chủ nhật chỉ tính người đi làm; ${s.statuses.off} người nghỉ không tính.`
-        : 'Có chấm công hoặc làm ngoài văn phòng, trên mọi nhân sự đang hoạt động (không tính tài khoản đã khoá).',
+      hint: dayOff
+        ? `${dayOff}: chỉ tính người đi làm${salesWork ? ' và Kinh doanh (vẫn phải đi làm)' : ''}; ${off} người nghỉ không tính.`
+        : data.isSunday
+          ? `Chủ nhật làm bù: tính như ngày thường; ${off} người Kinh doanh nghỉ Chủ nhật không tính.`
+          : 'Có chấm công hoặc làm ngoài văn phòng, trên mọi nhân sự đang hoạt động (không tính tài khoản đã khoá).',
     },
     {
       key: 'not-working',

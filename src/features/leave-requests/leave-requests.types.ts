@@ -181,6 +181,8 @@ export interface LeaveRequestOptions {
   offsiteAllowed: boolean
   /** Kinh doanh đi làm Chủ nhật: số ngày nghỉ tính cả Chủ nhật. Máy chủ bản cũ không gửi (bỏ Chủ nhật). */
   leaveIncludesSundays?: boolean
+  /** Chủ nhật làm bù (công ty đi làm), "YYYY-MM-DD": đơn nghỉ tính như ngày thường. Máy chủ bản cũ không gửi. */
+  makeupSundays?: string[]
 }
 
 export interface LateQuota {

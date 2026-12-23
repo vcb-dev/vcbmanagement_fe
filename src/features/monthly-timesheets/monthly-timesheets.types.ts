@@ -18,6 +18,7 @@ export interface FullTimeTimesheetRow {
   lateMinutes: number
   // Quản lý nhập.
   offsiteWorkdays: number
+  /** Công nghỉ lễ: máy chủ tự cộng 1 công mỗi ngày lễ chính của tháng (màn Ngày nghỉ & công chuẩn), quản lý sửa được. */
   holidayWorkdays: number
   /** Xin muộn / về sớm / ra ngoài, không cộng vào tổng công. */
   excusedWorkdays: number
@@ -81,7 +82,12 @@ export const MANUAL_FIELDS: { field: ManualField; label: string; short: string; 
     short: 'Online 80%',
     hint: 'Tự cộng ca làm online 80% lương theo đơn đã duyệt, sửa được; cộng vào tổng công',
   },
-  { field: 'holidayWorkdays', label: 'Công nghỉ lễ + nghỉ bù', short: 'Ngày lễ', hint: 'Cộng vào tổng công' },
+  {
+    field: 'holidayWorkdays',
+    label: 'Công nghỉ lễ',
+    short: 'Ngày lễ',
+    hint: 'Tự cộng 1 công mỗi ngày lễ chính theo lịch ngày nghỉ, sửa được; cộng vào tổng công',
+  },
   { field: 'excusedWorkdays', label: 'Xin muộn / về sớm / ra ngoài', short: 'Xin phép', hint: 'Không cộng vào tổng công' },
   { field: 'leaveDays', label: 'Công phép', short: 'Phép', hint: 'Tự trừ vào phép năm, cộng vào tổng công' },
 ]

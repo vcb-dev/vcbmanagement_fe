@@ -17,6 +17,7 @@ import {
   partTimeLedger,
   type LedgerFilter,
 } from '@/features/my-timesheet/day-ledger'
+import { MakeupNotice } from '@/features/my-timesheet/MakeupNotice'
 import { MonthActions } from '@/features/my-timesheet/MonthActions'
 import { MonthStats } from '@/features/my-timesheet/MonthStats'
 import { hasStickyActions, planOf } from '@/features/my-timesheet/month-plan'
@@ -272,6 +273,7 @@ export function MyTimesheetPage() {
             attentionDays={attentionCount}
             onShowDays={showDays}
           />
+          {data && !isPartTime && <MakeupNotice month={month} makeups={data.fullTime?.makeups} />}
         </div>
 
         {sheet.isError ? (

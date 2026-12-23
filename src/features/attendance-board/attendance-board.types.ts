@@ -1,6 +1,7 @@
 import type { EmploymentType, User } from '@/features/auth/auth.types'
 import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import type { DayRecord, LeavePart } from '@/features/my-timesheet/my-timesheet.types'
+import type { MonthScreenCalendar } from '@/features/work-calendar/month-screen'
 import { formatDayMonth } from '@/lib/format'
 
 /**
@@ -44,6 +45,11 @@ export interface BoardDay {
    * đi muộn, thiếu chấm. Máy chủ bản cũ không có.
    */
   leave?: { part: LeavePart; slots: boolean[] }
+  /**
+   * Tháng "YYYY-MM" có công của ngày này khi khác tháng đang xem (Chủ nhật làm bù tính vào tháng của ngày được bù; hoặc
+   * cột Chủ nhật làm bù ở tháng khác với người không theo làm bù). Vẫn hiện giờ nhưng không cộng vào tổng của tháng.
+   */
+  creditMonth?: string
 }
 
 export interface BoardPerson {
@@ -52,6 +58,8 @@ export interface BoardPerson {
   employmentType: EmploymentType
   /** Admin, quản lý: không bắt buộc chấm công, không tính thiếu chấm / đi muộn. */
   attendanceExempt?: boolean
+  /** Theo Chủ nhật làm bù (full-time ngoài Kinh doanh). Máy chủ bản cũ không gửi. */
+  followsMakeups?: boolean
 }
 
 export interface BoardRow extends BoardPerson {
@@ -62,6 +70,8 @@ export interface BoardRow extends BoardPerson {
 export interface AttendanceBoard {
   month: string
   today: string
+  /** Lịch ngày nghỉ và Chủ nhật làm bù của tháng. Máy chủ bản cũ không gửi. */
+  calendar?: MonthScreenCalendar
   summary: { people: number; withData: number; missingCount: number; lateCount: number; adjustedDays: number }
   rows: BoardRow[]
 }
@@ -194,13 +204,20 @@ export interface WeekRange {
   days: string[]
 }
 
-export function weeksOfMonth(month: string): WeekRange[] {
+/**
+ * Các tuần của tháng. `extra`: ngày ở tháng khác vẫn hiện ở tháng này (Chủ nhật làm bù có công tính vào tháng này): ngày
+ * trước tháng gộp vào tuần đầu, ngày sau tháng gộp vào tuần cuối, để số thứ tự tuần không đổi.
+ */
+export function weeksOfMonth(month: string, extra: readonly string[] = []): WeekRange[] {
   const weeks: WeekRange[] = []
   for (const ymd of daysOfMonth(month)) {
     const monday = new Date(`${ymd}T00:00:00Z`).getUTCDay() === 1
     if (weeks.length === 0 || monday) weeks.push({ index: weeks.length, days: [] })
     weeks[weeks.length - 1].days.push(ymd)
   }
+  const outside = [...new Set(extra)].filter((d) => !d.startsWith(`${month}-`)).sort()
+  weeks[0].days.unshift(...outside.filter((d) => d < month))
+  weeks[weeks.length - 1].days.push(...outside.filter((d) => d > month))
   return weeks
 }
 
@@ -213,16 +230,17 @@ export function defaultRange(month: string, today: string): string {
   return String(week?.index ?? 0)
 }
 
-/** Các ngày của khoảng đang chọn: một tuần, hoặc cả tháng. */
-export function rangeDays(month: string, weeks: WeekRange[], range: string): string[] {
-  return range === WHOLE_MONTH ? daysOfMonth(month) : (weeks[Number(range)]?.days ?? weeks[0].days)
+/** Các ngày của khoảng đang chọn: một tuần, hoặc cả tháng (gồm cả ngày ở tháng khác của `weeks`). */
+export function rangeDays(_month: string, weeks: WeekRange[], range: string): string[] {
+  return range === WHOLE_MONTH ? weeks.flatMap((w) => w.days) : (weeks[Number(range)]?.days ?? weeks[0].days)
 }
 
-/** "04 – 10/05", tuần một ngày thì "04/05". */
+/** "04 – 10/05", tuần một ngày thì "04/05", tuần có ngày tháng khác thì "27/12 – 03/01". */
 export function rangeLabel(days: string[]): string {
   const first = days[0]
   const last = days[days.length - 1]
-  return first === last ? formatDayMonth(first) : `${first.slice(8)} – ${formatDayMonth(last)}`
+  if (first === last) return formatDayMonth(first)
+  return first.slice(0, 7) === last.slice(0, 7) ? `${first.slice(8)} – ${formatDayMonth(last)}` : `${formatDayMonth(first)} – ${formatDayMonth(last)}`
 }
 
 export interface DayTotals {
@@ -232,10 +250,11 @@ export interface DayTotals {
   adjusted: number
 }
 
+/** Cộng các ngày; ngày có công tính vào tháng khác (`creditMonth`) không cộng. */
 export function totalsOf(days: readonly (BoardDay | undefined)[]): DayTotals {
   const totals: DayTotals = { workdays: 0, lateCount: 0, missingCount: 0, adjusted: 0 }
   for (const d of days) {
-    if (!d) continue
+    if (!d || d.creditMonth) continue
     totals.workdays += d.workdays
     totals.lateCount += d.lateCount
     totals.missingCount += d.missingCount

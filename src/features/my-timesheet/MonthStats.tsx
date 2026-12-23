@@ -273,7 +273,7 @@ export function MonthStats({
       )
     }
     if (nonZero((s) => s.holidayWorkdays)) {
-      stats.push(workdays('holiday', 'Ngày lễ', (s) => s.holidayWorkdays, 'Công nghỉ lễ + nghỉ bù do quản lý nhập'))
+      stats.push(workdays('holiday', 'Ngày lễ', (s) => s.holidayWorkdays, '1 công mỗi ngày lễ chính theo lịch công ty, quản lý có thể điều chỉnh'))
     }
     if (nonZero((s) => s.leaveWorkdays)) {
       stats.push(workdays('leaveDays', 'Phép', (s) => s.leaveWorkdays, 'Công phép của tháng, trừ vào phép năm'))

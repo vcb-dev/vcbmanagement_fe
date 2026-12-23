@@ -6,7 +6,7 @@ import { absentLabel, departmentKey, pct, workSplit, type DepartmentRow } from '
 
 /**
  * Bộ phận đi làm ít nhất (trên số nhân sự) lên đầu; bằng nhau thì bộ phận đông người trước. Bỏ bộ phận không ai phải đi
- * làm (Chủ nhật không ai đi làm).
+ * làm (ngày nghỉ theo lịch không ai đi làm).
  */
 function byWorking(rows: DepartmentRow[]): DepartmentRow[] {
   const share = (r: DepartmentRow) => {
