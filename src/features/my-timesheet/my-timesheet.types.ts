@@ -46,20 +46,33 @@ export interface FullTimeSummary {
   /** Tăng ca Chủ nhật đang ở đâu, để giải thích vì sao có hoặc chưa có. Máy chủ bản cũ chưa trả trường này. */
   sundayOvertime?: SundayOvertimeStatus
   totalWorkdays: number
-  /** Số ngày đi làm theo lịch ngày nghỉ của tháng. */
+  /** Công chuẩn: số ngày đi làm theo lịch ngày nghỉ của tháng; Kinh doanh = số ngày trong tháng − 4 − số ngày lễ chính. */
   standardWorkdays: number
-  /** Các ngày nghỉ của tháng theo lịch ngày nghỉ (Chủ nhật nghỉ, ngày lễ…), kèm ghi chú nếu có. */
-  daysOff: { date: string; note: string | null }[]
+  /**
+   * Các ngày nghỉ của tháng theo lịch ngày nghỉ (Chủ nhật nghỉ, ngày lễ…), kèm ghi chú nếu có.
+   * `makeupBy`: ngày nghỉ bù, Chủ nhật làm bù cho ngày này (máy chủ bản cũ không gửi).
+   * Kinh doanh đi làm cả Chủ nhật nên chỉ có ngày lễ chính.
+   */
+  daysOff: { date: string; note: string | null; makeupBy?: string | null }[]
+  /**
+   * Chủ nhật làm bù chạm tới tháng này: `date` là Chủ nhật đi làm, `makeupFor` là ngày nghỉ được bù. Công của `date` tính vào
+   * tháng của `makeupFor`. Kinh doanh không áp dụng (rỗng). Máy chủ bản cũ không gửi.
+   */
+  makeups?: { date: string; makeupFor: string }[]
 }
 
 export interface SundayOvertimeStatus {
   /** Bộ phận được tính tăng ca Chủ nhật (Kinh doanh). */
   applies: boolean
-  /** Số ca có chấm công vào Chủ nhật nghỉ trong tháng. */
+  /** Số ca có chấm công vào Chủ nhật trong tháng. */
   shifts: number
-  /** Công tăng ca của các ca đó (0,25 công mỗi ca), được tính khi tổng công đủ công chuẩn. */
+  /** Công tăng ca của các ca đó (0,25 công mỗi ca), được tính khi đủ công chuẩn. */
   potentialWorkdays: number
-  /** Tổng công tháng (đã gồm công Chủ nhật) đã đủ công chuẩn. */
+  /** Công đi làm: công máy + làm online, không gồm phép và ngày lễ. Máy chủ bản cũ không gửi. */
+  workedWorkdays?: number
+  /** Công chuẩn Kinh doanh (số ngày trong tháng − 4 − số ngày lễ chính). Máy chủ bản cũ không gửi. */
+  standardWorkdays?: number
+  /** Công đi làm đã đủ công chuẩn Kinh doanh. */
   reachedStandard: boolean
 }
 

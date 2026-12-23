@@ -1,8 +1,9 @@
 import { rangeLabel, type WeekRange } from '@/features/attendance-board/attendance-board.types'
+import { creditNote } from '@/features/work-calendar/month-screen'
 import { toCsv } from '@/lib/csv'
 import { formatDayMonth } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
-import { LATE_SHIFTS, lateByShift, lateTotal, type LateReportRow } from './late.types'
+import { LATE_SHIFTS, lateByShift, lateTotal, otherMonthDays, type LateReportRow } from './late.types'
 
 const PERSON_HEAD = ['Họ tên', 'Email', 'Bộ phận', 'Loại nhân sự', 'Buổi']
 const personCells = (row: LateReportRow, shift: string) => [
@@ -13,15 +14,23 @@ const personCells = (row: LateReportRow, shift: string) => [
   shift,
 ]
 
-/** Theo ngày: mỗi người hai dòng Sáng, Chiều, ô là số phút muộn của ngày; cuối dòng là số lần và tổng phút trong các ngày đang xem. */
+/**
+ * Theo ngày: mỗi người hai dòng Sáng, Chiều, ô là số phút muộn của ngày; cuối dòng là số lần và tổng phút trong các ngày
+ * đang xem. Ngày có công tính vào tháng khác (Chủ nhật làm bù) ghi kèm tháng đó và không cộng vào tổng.
+ */
 export function buildLateDayCsv(rows: LateReportRow[], days: string[]): string {
   const inRange = new Set(days)
   const header = [...PERSON_HEAD, ...days.map(formatDayMonth), 'Số lần', 'Tổng phút']
   const lines = rows.flatMap((row) => {
     const byShift = lateByShift(row.events)
+    const otherMonth = otherMonthDays(row.events)
+    const cell = (minutes: number | undefined, date: string) => {
+      const credit = otherMonth.get(date)
+      return minutes === undefined ? '' : credit ? `${minutes} (${creditNote(credit)})` : minutes
+    }
     return LATE_SHIFTS.map(({ key, label }) => {
       const total = lateTotal(row.events, inRange, key)
-      return [...personCells(row, label), ...days.map((d) => byShift[key].get(d) ?? ''), total.count, total.minutes]
+      return [...personCells(row, label), ...days.map((d) => cell(byShift[key].get(d), d)), total.count, total.minutes]
     })
   })
   return toCsv([header, ...lines])

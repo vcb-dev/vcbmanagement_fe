@@ -5,6 +5,11 @@ export interface FullTimeTimesheetRow {
   id: string
   user: { id: string; email: string; fullName: string | null; isActive: boolean }
   department: { id: string; name: string } | null
+  /**
+   * Công chuẩn của người này: Kinh doanh = số ngày trong tháng − 4 − số ngày lễ chính, bộ phận khác theo lịch ngày nghỉ.
+   * Máy chủ bản cũ không gửi (dùng công chuẩn chung của tháng).
+   */
+  standardWorkdays?: number
   // Tự động, tính lại từ chấm công mỗi lần tải.
   machineWorkdays: number
   missingPunchCount: number
@@ -13,6 +18,7 @@ export interface FullTimeTimesheetRow {
   lateMinutes: number
   // Quản lý nhập.
   offsiteWorkdays: number
+  /** Công nghỉ lễ: máy chủ tự cộng 1 công mỗi ngày lễ chính của tháng (màn Ngày nghỉ & công chuẩn), quản lý sửa được. */
   holidayWorkdays: number
   /** Xin muộn / về sớm / ra ngoài, không cộng vào tổng công. */
   excusedWorkdays: number
@@ -20,8 +26,8 @@ export interface FullTimeTimesheetRow {
   /** Tổng các ngày tăng ca, không cộng vào tổng công. */
   overtimeWorkdays: number
   /**
-   * Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính: 0,25 công mỗi ca làm vào Chủ nhật nghỉ theo
-   * lịch ngày nghỉ, chỉ khi tổng công đủ công chuẩn. Không cộng vào tổng công.
+   * Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính: 0,25 công mỗi ca làm vào Chủ nhật, chỉ khi
+   * công đi làm (công máy + online, không gồm phép, ngày lễ) đủ công chuẩn Kinh doanh. Không cộng vào tổng công.
    */
   sundayOvertimeWorkdays: number
   /** Công máy + làm online 80% lương + ngày lễ + phép. */
@@ -49,6 +55,8 @@ export interface FullTimeTimesheetReport {
   monthEnded: boolean
   /** Số ngày đi làm theo lịch ngày nghỉ của tháng (màn Ngày nghỉ & công chuẩn). */
   standardWorkdays: number
+  /** Công chuẩn Kinh doanh: số ngày trong tháng − 4 − số ngày lễ chính. Máy chủ bản cũ không gửi. */
+  salesStandardWorkdays?: number
   summary: { total: number; confirmed: number; pending: number; disputed: number }
   rows: FullTimeTimesheetRow[]
 }
@@ -74,7 +82,12 @@ export const MANUAL_FIELDS: { field: ManualField; label: string; short: string; 
     short: 'Online 80%',
     hint: 'Tự cộng ca làm online 80% lương theo đơn đã duyệt, sửa được; cộng vào tổng công',
   },
-  { field: 'holidayWorkdays', label: 'Công nghỉ lễ + nghỉ bù', short: 'Ngày lễ', hint: 'Cộng vào tổng công' },
+  {
+    field: 'holidayWorkdays',
+    label: 'Công nghỉ lễ',
+    short: 'Ngày lễ',
+    hint: 'Tự cộng 1 công mỗi ngày lễ chính theo lịch ngày nghỉ, sửa được; cộng vào tổng công',
+  },
   { field: 'excusedWorkdays', label: 'Xin muộn / về sớm / ra ngoài', short: 'Xin phép', hint: 'Không cộng vào tổng công' },
   { field: 'leaveDays', label: 'Công phép', short: 'Phép', hint: 'Tự trừ vào phép năm, cộng vào tổng công' },
 ]
@@ -118,7 +131,7 @@ export const formatWorkdays = (value: number) => value.toLocaleString('vi-VN', {
 
 /** Giải thích tăng ca Chủ nhật (công) của Kinh doanh, dùng cho tiêu đề cột và chú thích. */
 export const SUNDAY_OVERTIME_HINT =
-  'Kinh doanh: 0,25 công mỗi ca làm vào Chủ nhật nghỉ (1 ca 0,25 · 2 ca 0,5 · 3 ca 0,75), chỉ khi tổng công tháng (tính cả Chủ nhật) đủ công chuẩn. Tự tính, không cộng vào tổng công'
+  'Kinh doanh: 0,25 công mỗi ca làm vào Chủ nhật (1 ca 0,25 · 2 ca 0,5 · 3 ca 0,75), chỉ khi công đi làm (công máy + online, không tính phép, ngày lễ) đủ công chuẩn Kinh doanh = số ngày trong tháng − 4 − ngày lễ. Tự tính, không cộng vào tổng công'
 
 /** Tăng ca tính bằng giờ, lưu tới 3 chữ số thập phân, vd 1,5 = 1 giờ 30 phút, 0,25 = 15 phút. */
 export const formatOvertime = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 3 })

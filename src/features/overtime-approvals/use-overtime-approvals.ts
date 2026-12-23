@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { toast } from 'sonner'
 import { API_BASE_URL, apiClient, getApiErrorMessage } from '@/lib/api-client'
 import type {
+  ApproveAllResult,
   OvertimeApproval,
   OvertimeApprovalListParams,
   OvertimeApprovalPage,
@@ -68,6 +69,41 @@ export function overtimePhotoUrl(id: string, slot: 'overtime_in' | 'overtime_out
   return `${API_BASE_URL}/overtime-approvals/${id}/photos/${slot}`
 }
 
+/** Giờ tăng ca ở màn Tăng ca, Chốt công tháng, Công của tôi đổi theo kết quả duyệt: tải lại các màn đó. */
+function invalidateAfterReview(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: KEY })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-overtimes'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-overtime-report'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-timesheets'] })
+  void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
+}
+
+/** Duyệt tất cả dòng chờ duyệt mình duyệt được, theo bộ lọc đang xem (tìm kiếm, "Gửi tôi duyệt"). */
+export function useApproveAllOvertime() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (filter: Pick<OvertimeApprovalListParams, 'q' | 'approver'>) => {
+      const res = await apiClient.post<{ message: string; data: ApproveAllResult }>('/overtime-approvals/approve-all', {
+        q: filter.q?.trim() || undefined,
+        approver: filter.approver,
+      })
+      return res.data.data
+    },
+    onSuccess: (result) => {
+      const extra = [
+        result.skipped > 0 && `${result.skipped} dòng vừa có người khác xử lý`,
+        result.remaining > 0 && `còn ${result.remaining} dòng, bấm Duyệt tất cả lần nữa`,
+      ].filter(Boolean)
+      toast.success(`Đã duyệt ${result.approved} tăng ca${extra.length ? ` (${extra.join(', ')})` : ''}`)
+      invalidateAfterReview(queryClient)
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err))
+      invalidateAfterReview(queryClient)
+    },
+  })
+}
+
 /** Duyệt / từ chối: giờ tăng ca ở màn Tăng ca, Chốt công tháng, Công của tôi đổi theo. */
 export function useReviewOvertime() {
   const queryClient = useQueryClient()
@@ -80,11 +116,7 @@ export function useReviewOvertime() {
     },
     onSuccess: (data) => {
       toast.success(data.message)
-      void queryClient.invalidateQueries({ queryKey: KEY })
-      void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-overtimes'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-overtime-report'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-timesheets'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
+      invalidateAfterReview(queryClient)
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })

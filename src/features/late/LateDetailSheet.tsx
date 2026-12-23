@@ -1,4 +1,5 @@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { creditNote } from '@/features/work-calendar/month-screen'
 import { formatDayMonth, formatHoursMinutes, formatMonth, weekdayShort } from '@/lib/format'
 import { displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
@@ -52,6 +53,11 @@ export function LateDetailSheet({ month, row, onClose }: { month: string; row: L
                     <span className="min-w-0 text-sm tabular-nums">
                       {weekdayShort(event.date)} {formatDayMonth(event.date)}
                       <span className="text-muted-foreground"> · {SHIFT_LABEL[event.shift]}</span>
+                      {event.creditMonth && (
+                        <span className="block text-xs text-primary">
+                          Chủ nhật làm bù: {creditNote(event.creditMonth)}, không cộng vào tháng này
+                        </span>
+                      )}
                       {event.excused && (
                         <span className="block text-xs text-muted-foreground">
                           {event.excusedMinutes > 0
@@ -60,7 +66,9 @@ export function LateDetailSheet({ month, row, onClose }: { month: string; row: L
                         </span>
                       )}
                     </span>
-                    <strong className="font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                    <strong
+                      className={cn('font-semibold text-amber-600 tabular-nums dark:text-amber-400', event.creditMonth && 'opacity-45')}
+                    >
                       {formatHoursMinutes(event.minutes)}
                     </strong>
                   </li>

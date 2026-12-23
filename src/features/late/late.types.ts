@@ -1,4 +1,5 @@
 import type { EmploymentType } from '@/features/auth/auth.types'
+import type { MonthScreenCalendar } from '@/features/work-calendar/month-screen'
 
 export type LateShift = 'morning' | 'afternoon' | 'evening'
 
@@ -12,23 +13,32 @@ export interface LateEvent {
   excusedMinutes: number
   /** Ca này có đơn xin đi muộn đã duyệt, kể cả khi quỹ tháng đã hết. */
   excused: boolean
+  /**
+   * Tháng "YYYY-MM" có công của ngày này khi khác tháng đang xem (Chủ nhật làm bù tính vào tháng của ngày được bù):
+   * chỉ hiện, không cộng vào số liệu của tháng. Máy chủ bản cũ không gửi.
+   */
+  creditMonth?: string
 }
 
 export interface LateReportRow {
   user: { id: string; email: string; fullName: string | null; isActive: boolean }
   department: { id: string; name: string } | null
   employmentType: EmploymentType
+  /** Theo Chủ nhật làm bù (full-time ngoài Kinh doanh). Máy chủ bản cũ không gửi. */
+  followsMakeups?: boolean
   lateCount: number
   lateMinutes: number
   /** Phút đi muộn có phép đã dùng trong tháng, trên tổng `excuseQuota`. */
   excusedMinutes: number
   excuseQuota: number
-  /** Các lần đi muộn trong tháng, tăng dần theo ngày. */
+  /** Các lần đi muộn trong tháng (gồm cả lần có `creditMonth`, chỉ để hiện), tăng dần theo ngày. */
   events: LateEvent[]
 }
 
 export interface LateReport {
   month: string
+  /** Lịch ngày nghỉ và Chủ nhật làm bù của tháng. Máy chủ bản cũ không gửi. */
+  calendar?: MonthScreenCalendar
   summary: { totalPeople: number; latePeople: number; lateCount: number; lateMinutes: number }
   rows: LateReportRow[]
 }
@@ -64,15 +74,23 @@ export interface LateTotal {
   minutes: number
 }
 
-/** Số lần và tổng phút đi muộn, chỉ tính các ngày trong `days` và ca `shift` khi có truyền. */
+/**
+ * Số lần và tổng phút đi muộn, chỉ tính các ngày trong `days` và ca `shift` khi có truyền. Lần có công tính vào tháng
+ * khác (`creditMonth`) không cộng.
+ */
 export function lateTotal(events: readonly LateEvent[], days?: ReadonlySet<string>, shift?: LateShift): LateTotal {
   const total: LateTotal = { count: 0, minutes: 0 }
   for (const e of events) {
-    if ((shift && e.shift !== shift) || (days && !days.has(e.date))) continue
+    if (e.creditMonth || (shift && e.shift !== shift) || (days && !days.has(e.date))) continue
     total.count += 1
     total.minutes += e.minutes
   }
   return total
+}
+
+/** Ngày có lần đi muộn mà công tính vào tháng khác → tháng đó, để làm mờ ô trên bảng. */
+export function otherMonthDays(events: readonly LateEvent[]): Map<string, string> {
+  return new Map(events.flatMap((e) => (e.creditMonth ? [[e.date, e.creditMonth] as const] : [])))
 }
 
 /** Phút muộn theo ngày của từng ca, để tra ô trên bảng. */

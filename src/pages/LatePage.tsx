@@ -27,7 +27,6 @@ import { LateSourceDialog } from '@/features/late/LateSourceDialog'
 import { LateWeekList } from '@/features/late/LateWeekList'
 import { LateWeekSummaryTable } from '@/features/late/LateWeekSummaryTable'
 import { useLateReport } from '@/features/late/use-late-report'
-import { daysOfMonth } from '@/features/my-timesheet/day-status'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { downloadCsv } from '@/lib/csv'
@@ -68,9 +67,14 @@ export function LatePage() {
   const { data: departments = [] } = useDepartments()
   const eveningDepartments = useMemo(() => eveningDepartmentIds(departments), [departments])
   const rows = useMemo(() => report?.rows ?? [], [report])
-  const weeks = useMemo(() => weeksOfMonth(month), [month])
+  // Chủ nhật làm bù ở tháng khác có công tính vào tháng này: thêm vào tuần đầu (hoặc tuần cuối).
+  const incoming = report?.calendar?.incoming
+  const weeks = useMemo(() => weeksOfMonth(month, incoming), [month, incoming])
   /** Ngày đang xem: tuần (hoặc cả tháng) đã chọn ở Theo ngày, cả tháng ở Tổng hợp tuần. */
-  const days = useMemo(() => (mode === 'week' ? daysOfMonth(month) : rangeDays(month, weeks, range)), [mode, month, weeks, range])
+  const days = useMemo(
+    () => (mode === 'week' ? weeks.flatMap((w) => w.days) : rangeDays(month, weeks, range)),
+    [mode, month, weeks, range],
+  )
   const rangeName =
     mode === 'week' || range === WHOLE_MONTH ? formatMonth(month) : `Tuần ${Number(range) + 1} (${rangeLabel(days)})`
 
@@ -84,10 +88,10 @@ export function LatePage() {
     })
   }, [rows, query, department])
 
-  /** Người có đi muộn trong các ngày đang xem, và tổng của họ để hiện ở đầu bảng. */
+  /** Người có đi muộn trong các ngày đang xem, và tổng của họ để hiện ở đầu bảng (lần tính vào tháng khác không tính). */
   const { lateRows, total } = useMemo(() => {
     const inRange = new Set(days)
-    const late = matched.filter((row) => row.events.some((e) => inRange.has(e.date)))
+    const late = matched.filter((row) => row.events.some((e) => !e.creditMonth && inRange.has(e.date)))
     return {
       lateRows: late,
       total: late.reduce(
@@ -252,6 +256,8 @@ export function LatePage() {
           <LateDayTable
             rows={pageRows}
             days={days}
+            month={month}
+            calendar={report?.calendar}
             today={today}
             eveningDepartments={eveningDepartments}
             onSelectPerson={(row) => setSelectedId(row.user.id)}

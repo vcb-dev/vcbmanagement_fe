@@ -83,7 +83,8 @@ export function OverviewPage() {
       ) : (
         <>
           <span className="font-medium text-foreground">
-            {formatDayMonth(m.from)} – {formatDate(m.to)}
+            {/* Chủ nhật làm bù ở năm trước (27/12 bù cho 02/01) thì ghi cả năm cho ngày đầu. */}
+            {m.from.slice(0, 4) === m.to.slice(0, 4) ? formatDayMonth(m.from) : formatDate(m.from)} – {formatDate(m.to)}
           </span>
           <span>
             · {m.days} ngày làm việc{m.to === shiftYmd(m.today, -1) && ', tính tới hết hôm qua'}

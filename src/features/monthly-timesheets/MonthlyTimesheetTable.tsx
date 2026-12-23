@@ -98,12 +98,15 @@ export function Status({ row }: { row: FullTimeTimesheetRow }) {
 export function MonthlyTimesheetTable({
   rows,
   standardWorkdays,
+  salesStandardWorkdays,
   onSelect,
   onSave,
 }: {
   rows: FullTimeTimesheetRow[]
   /** Số công chuẩn của tháng, hiện cạnh tổng công để so. */
   standardWorkdays: number
+  /** Công chuẩn Kinh doanh (số ngày − 4 − ngày lễ), hiện thêm khi khác công chuẩn chung. */
+  salesStandardWorkdays?: number
   /** `overtime` = mở chi tiết ở phần tăng ca. */
   onSelect: (id: string, focus?: 'overtime') => void
   onSave: (row: FullTimeTimesheetRow, field: ManualField, value: number) => Promise<unknown>
@@ -140,7 +143,12 @@ export function MonthlyTimesheetTable({
               title="Công máy + làm online 80% lương + ngày lễ + phép. Tăng ca không cộng vào"
             >
               Tổng công
-              <span className={SUB}>chuẩn {formatWorkdays(standardWorkdays)}</span>
+              <span className={SUB}>
+                chuẩn {formatWorkdays(standardWorkdays)}
+                {salesStandardWorkdays !== undefined && salesStandardWorkdays !== standardWorkdays && (
+                  <> · KD {formatWorkdays(salesStandardWorkdays)}</>
+                )}
+              </span>
             </th>
             <th rowSpan={2} scope="col" className={cn(HEAD, LAST, 'min-w-36')}>
               Xác nhận
@@ -263,7 +271,14 @@ export function MonthlyTimesheetTable({
                   {row.overtimeWorkdays > 0 && formatOvertime(row.overtimeWorkdays)}
                 </button>
               </td>
-              <td className={cn(CELL, 'px-3.5 font-semibold text-primary')}>{formatWorkdays(row.totalWorkdays)}</td>
+              <td className={cn(CELL, 'px-3.5 font-semibold text-primary')}>
+                {formatWorkdays(row.totalWorkdays)}
+                {row.standardWorkdays !== undefined && row.standardWorkdays !== standardWorkdays && (
+                  <span className="ml-1 text-xs font-normal text-muted-foreground" title="Công chuẩn riêng của người này (Kinh doanh)">
+                    / {formatWorkdays(row.standardWorkdays)}
+                  </span>
+                )}
+              </td>
               <td className={cn(CELL, LAST)}>
                 <Status row={row} />
               </td>

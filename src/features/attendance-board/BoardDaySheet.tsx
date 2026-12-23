@@ -358,6 +358,7 @@ export function BoardDaySheet({
   date,
   today,
   scope = 'board',
+  extraDays = [],
   onDateChange,
   onClose,
 }: {
@@ -367,11 +368,13 @@ export function BoardDaySheet({
   today: string
   /** `team`: trưởng nhóm chỉ xem (không bổ sung giờ). */
   scope?: BoardScope
+  /** Ngày ở tháng khác vẫn hiện ở bảng tháng này (Chủ nhật làm bù có công tính vào tháng này). */
+  extraDays?: readonly string[]
   onDateChange: (date: string) => void
   onClose: () => void
 }) {
   const { data, isPending, isError, error, refetch } = useBoardDay(person.user.id, date, scope)
-  const days = daysOfMonth(month).filter((d) => d <= today)
+  const days = [...new Set([...daysOfMonth(month), ...extraDays])].sort().filter((d) => d <= today)
   const index = days.indexOf(date)
 
   return (

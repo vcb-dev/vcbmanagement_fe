@@ -162,10 +162,19 @@ export const SUNDAYS_OFF: DayOffCalendar = { isDayOff: isSunday, noteOf: () => n
 /**
  * Lịch ngày nghỉ từ `fullTime.daysOff` của /timesheets/me (quản lý cấu hình ở màn Ngày nghỉ & công chuẩn):
  * Chủ nhật đi làm thì không còn là ngày nghỉ, ngày lễ thì là ngày nghỉ. Ngày ngoài tháng vẫn theo Chủ nhật.
+ * Ngày nghỉ bù không ghi chú thì ghi Chủ nhật đã làm bù cho ngày đó.
  */
-export function dayOffCalendar(month: string, daysOff: readonly { date: string; note: string | null }[] | null | undefined): DayOffCalendar {
+export function dayOffCalendar(
+  month: string,
+  daysOff: readonly { date: string; note: string | null; makeupBy?: string | null }[] | null | undefined,
+): DayOffCalendar {
   if (!daysOff) return SUNDAYS_OFF
-  const notes = new Map(daysOff.map((d) => [d.date, d.note]))
+  const notes = new Map(
+    daysOff.map((d) => [
+      d.date,
+      d.note ?? (d.makeupBy ? `Nghỉ bù (đã làm CN ${d.makeupBy.slice(8)}/${d.makeupBy.slice(5, 7)})` : null),
+    ]),
+  )
   return {
     isDayOff: (ymd) => (ymd.startsWith(month) ? notes.has(ymd) : isSunday(ymd)),
     noteOf: (ymd) => notes.get(ymd) ?? null,

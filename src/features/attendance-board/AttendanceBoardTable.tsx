@@ -1,5 +1,13 @@
 import { useMemo } from 'react'
 import { UserAvatar } from '@/components/layout/nav-user'
+import {
+  creditNote,
+  isScreenDayOff,
+  screenDayLabel,
+  screenDayNote,
+  screenDayTag,
+  type MonthScreenCalendar,
+} from '@/features/work-calendar/month-screen'
 import { formatDayMonth, formatDuration, weekdayShort } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, SOFT_BOTTOM, SOFT_RIGHT } from '@/lib/table-lines'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
@@ -25,9 +33,12 @@ import {
 const HEAD = 'border-b bg-muted px-2 py-1.5 text-center align-middle text-sm leading-5 font-semibold whitespace-nowrap text-foreground'
 /** Hàng tiêu đề thứ hai: Vào / Ra dưới mỗi ngày. */
 const SUB_HEAD = 'border-b bg-muted px-0 py-1 text-center text-[11px] leading-4 font-medium whitespace-nowrap text-muted-foreground'
+/** Ô ngày nghỉ theo lịch (Chủ nhật, nghỉ bù, nghỉ lễ). Tên giữ từ khi chỉ có Chủ nhật. */
 export const SUNDAY = 'bg-muted/50'
-/** Ô Chủ nhật trên header: nền đặc, đậm hơn bg-muted một chút. */
+/** Ô ngày nghỉ trên header: nền đặc, đậm hơn bg-muted một chút. */
 export const SUNDAY_HEAD = 'bg-[color-mix(in_oklab,var(--muted),var(--foreground)_5%)]'
+/** Giờ của ngày có công tính vào tháng khác (Chủ nhật làm bù): vẫn hiện nhưng mờ. */
+export const OTHER_MONTH = 'opacity-45'
 
 /**
  * Cột tên và bộ phận giữ cố định, phần rộng còn lại dành cho các ô giờ.
@@ -133,6 +144,7 @@ function slotTitle(name: string, ymd: string, slot: number, day: BoardDay | unde
   } else {
     parts.push(`${SLOT_NAMES[slot]}: ${isToday ? 'chưa chấm' : 'không có dữ liệu'}`)
   }
+  if (day?.creditMonth) parts.push(`${creditNote(day.creditMonth)}, không cộng vào tháng này`)
   parts.push('bấm để xem chi tiết')
   return parts.join(' · ')
 }
@@ -145,6 +157,7 @@ function SlotCell({
   day,
   last,
   today,
+  off: sunday,
   onClick,
 }: {
   name: string
@@ -154,10 +167,11 @@ function SlotCell({
   /** Dòng cuối của nhân sự (kẻ đậm). */
   last: boolean
   today: string
+  /** Ngày nghỉ theo lịch: tô nền. */
+  off: boolean
   onClick: () => void
 }) {
   const border = cn(slot % 2 === 0 ? SOFT_RIGHT : LINE_RIGHT, last ? LINE_BOTTOM : SOFT_BOTTOM)
-  const sunday = weekdayShort(ymd) === 'CN'
   if (ymd > today) return <td className={cn(SLOT_COL, SLOT_HEIGHT, border, sunday && SUNDAY)} />
 
   const time = slotTimeOf(day, slot)
@@ -171,7 +185,10 @@ function SlotCell({
         onClick={onClick}
         title={title}
         aria-label={title}
-        className="relative flex size-full items-center justify-center px-2 text-[13px] leading-none tabular-nums outline-none hover:bg-primary/5 hover:ring-1 hover:ring-primary hover:ring-inset focus-visible:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className={cn(
+          'relative flex size-full items-center justify-center px-2 text-[13px] leading-none tabular-nums outline-none hover:bg-primary/5 hover:ring-1 hover:ring-primary hover:ring-inset focus-visible:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          day?.creditMonth && OTHER_MONTH,
+        )}
       >
         {time ? (
           <span className={cn(off && 'font-semibold text-amber-600 dark:text-amber-400', slotLeaveOf(day, slot) && LEAVE_TIME)}>{time}</span>
@@ -204,6 +221,8 @@ function SlotCell({
 export function AttendanceBoardTable({
   rows,
   days,
+  month,
+  calendar,
   today,
   eveningDepartments,
   onSelectDay,
@@ -211,6 +230,10 @@ export function AttendanceBoardTable({
 }: {
   rows: BoardRow[]
   days: string[]
+  /** Tháng đang xem "YYYY-MM": ngày ở tháng khác (Chủ nhật làm bù tính vào tháng này) ghi cả tháng. */
+  month: string
+  /** Lịch ngày nghỉ và Chủ nhật làm bù của tháng (máy chủ bản cũ không có: tô Chủ nhật). */
+  calendar?: MonthScreenCalendar
   today: string
   /** Bộ phận có ca tối: nhân sự các bộ phận này luôn có dòng Tối. */
   eveningDepartments?: ReadonlySet<string>
@@ -218,6 +241,7 @@ export function AttendanceBoardTable({
   onSelectPerson: (row: BoardRow) => void
 }) {
   const indexed = useMemo(() => rows.map((row) => ({ row, byDate: dayIndex(row) })), [rows])
+  const offDays = useMemo(() => new Set(days.filter((d) => isScreenDayOff(d, month, calendar))), [days, month, calendar])
 
   return (
     // Chỉ cuộn ngang; cuộn dọc đi theo trang để không có hai thanh cuộn.
@@ -234,23 +258,28 @@ export function AttendanceBoardTable({
             <th rowSpan={2} scope="col" className={cn(HEAD, SHIFT_COL, LINE_BOTTOM, LINE_RIGHT, 'z-2 px-1')}>
               Buổi
             </th>
-            {days.map((ymd) => (
-              <th
-                key={ymd}
-                colSpan={2}
-                scope="colgroup"
-                className={cn(HEAD, LINE_RIGHT, weekdayShort(ymd) === 'CN' && SUNDAY_HEAD, ymd === today && 'text-primary')}
-              >
-                {ymd.slice(8)}
-                <span className={cn('ml-1 text-[11px] font-normal text-muted-foreground', ymd === today && 'text-primary')}>
-                  {weekdayShort(ymd)}
-                </span>
-              </th>
-            ))}
+            {days.map((ymd) => {
+              const tag = screenDayTag(ymd, calendar)
+              return (
+                <th
+                  key={ymd}
+                  colSpan={2}
+                  scope="colgroup"
+                  title={screenDayNote(ymd, month, calendar) ?? undefined}
+                  className={cn(HEAD, LINE_RIGHT, offDays.has(ymd) && SUNDAY_HEAD, ymd === today && 'text-primary')}
+                >
+                  {screenDayLabel(ymd, month)}
+                  <span className={cn('ml-1 text-[11px] font-normal text-muted-foreground', ymd === today && 'text-primary')}>
+                    {weekdayShort(ymd)}
+                  </span>
+                  {tag && <span className="ml-1 text-[11px] font-medium text-primary">{tag}</span>}
+                </th>
+              )
+            })}
           </tr>
           <tr>
             {days.flatMap((ymd) => {
-              const sunday = weekdayShort(ymd) === 'CN' && SUNDAY_HEAD
+              const sunday = offDays.has(ymd) && SUNDAY_HEAD
               return [
                 <th key={`${ymd}-in`} scope="col" className={cn(SUB_HEAD, SLOT_COL, LINE_BOTTOM, SOFT_RIGHT, sunday)}>
                   Vào
@@ -295,6 +324,7 @@ export function AttendanceBoardTable({
                         day={byDate.get(ymd)}
                         last={s === list.length - 1}
                         today={today}
+                        off={offDays.has(ymd)}
                         onClick={() => onSelectDay(row.user.id, ymd)}
                       />
                     )),

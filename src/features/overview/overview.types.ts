@@ -8,7 +8,8 @@ import type {
 
 /**
  * Mỗi người một tình trạng trong ngày (cộng lại bằng sĩ số, là người đang hoạt động):
- * có mặt (có chấm công) → nghỉ phép → ngoài văn phòng → Chủ nhật (off) → không bắt buộc chấm (optional: part-time,
+ * có mặt (có chấm công) → nghỉ phép → ngoài văn phòng → ngày nghỉ theo lịch (off: Chủ nhật, ngày lễ, nghỉ bù; Kinh
+ * doanh nghỉ Chủ nhật và ngày lễ chính) → không bắt buộc chấm (optional: part-time,
  * admin / quản lý không chấm) → vắng.
  */
 export type DayStatus = 'present' | 'leave' | 'offsite' | 'absent' | 'optional' | 'off'
@@ -93,6 +94,11 @@ export interface Overview {
   date: string
   today: string
   isSunday: boolean
+  /**
+   * Ngày nghỉ theo lịch công ty ("Chủ nhật", "Nghỉ lễ", "Nghỉ bù", "Ngày nghỉ"); null là ngày đi làm (cả Chủ nhật làm
+   * bù). Bản API cũ chưa có thì theo `isSunday`.
+   */
+  dayOffLabel?: string | null
   summary: OverviewSummary
   departments: DepartmentRow[]
   lists: {
@@ -234,6 +240,17 @@ export function minutesText(minutes: number): string {
   return m ? `${h} giờ ${m} phút` : `${h} giờ`
 }
 
+/** Tên ngày nghỉ theo lịch của ngày đang xem, null khi là ngày đi làm (xem `Overview.dayOffLabel`). */
+export function dayOffOf(data: Pick<Overview, 'isSunday' | 'dayOffLabel'>): string | null {
+  if (data.dayOffLabel !== undefined) return data.dayOffLabel
+  return data.isSunday ? 'Chủ nhật' : null
+}
+
+/** Kinh doanh chỉ nghỉ Chủ nhật và ngày lễ chính: ngày nghỉ bù và ngày nghỉ thêm khác họ vẫn phải đi làm. */
+export function salesWorkOn(dayOff: string | null): boolean {
+  return dayOff === 'Nghỉ bù' || dayOff === 'Ngày nghỉ'
+}
+
 /** Khoá của `weekdayShort` → tên thứ đầy đủ. */
 export const WEEKDAY_LONG: Record<string, string> = {
   CN: 'Chủ nhật',
@@ -250,8 +267,8 @@ export const WEEKDAY_LONG: Record<string, string> = {
  * - đi làm = có chấm công + làm ngoài văn phòng;
  * - không đi làm = nghỉ phép + vắng không phép (hôm nay: chưa chấm công) + không bắt buộc chấm (part-time, admin /
  *   quản lý không chấm);
- * - `scheduled` = đi làm + không đi làm = mọi người đang hoạt động; chỉ người không chấm công vào Chủ nhật là không
- *   thuộc bên nào.
+ * - `scheduled` = đi làm + không đi làm = mọi người đang hoạt động; chỉ người không chấm công vào ngày nghỉ theo lịch
+ *   (Chủ nhật, ngày lễ, nghỉ bù) là không thuộc bên nào.
  */
 export function workSplit(s: StatusCounts): { working: number; notWorking: number; scheduled: number } {
   const working = s.present + s.offsite
@@ -259,7 +276,7 @@ export function workSplit(s: StatusCounts): { working: number; notWorking: numbe
   return { working, notWorking, scheduled: working + notWorking }
 }
 
-/** % đi làm trên sĩ số (trừ người nghỉ Chủ nhật), một chữ số thập phân; null khi không ai phải đi làm. */
+/** % đi làm trên sĩ số (trừ người nghỉ theo lịch), một chữ số thập phân; null khi không ai phải đi làm. */
 export function attendanceRate(s: StatusCounts): number | null {
   const { working, scheduled } = workSplit(s)
   return scheduled > 0 ? Math.round((working / scheduled) * 1000) / 10 : null

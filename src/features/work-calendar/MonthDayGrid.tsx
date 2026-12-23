@@ -1,4 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { formatDayMonth } from '@/lib/format'
 import { keepKeyboardClosedOnTouch } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { DayEditor } from './DayEditor'
@@ -7,10 +8,13 @@ import {
   WEEKDAY_NAME,
   editOf,
   isChanged,
-  isDefaultDayOff,
+  isHoliday,
+  isWorkingSunday,
+  makeupOf,
   type CalendarDay,
   type Draft,
   type DraftDay,
+  type MakeupLinks,
 } from './work-calendar.types'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -21,18 +25,27 @@ const CELL =
 
 /**
  * Lưới lịch tháng (Thứ Hai → Chủ nhật), hai trạng thái: Đi làm (nền thẻ) và Nghỉ (nền xám gạch chéo, có lý do nếu ghi).
- * Chủ nhật đi làm có nhãn xanh. Bấm một ngày mở khung sửa ngay cạnh ô; ngày đã đổi mà chưa lưu có chấm xanh ở góc.
+ * Chủ nhật đi làm (làm bù) có nhãn xanh kèm ngày được bù; ngày được bù là Nghỉ bù kèm Chủ nhật làm bù.
+ * Bấm một ngày mở khung sửa ngay cạnh ô; ngày đã đổi mà chưa lưu có chấm xanh ở góc.
  */
 export function MonthDayGrid({
+  month,
   days,
   draft,
+  links,
+  makeupError,
   today,
   openDate,
   onOpenDate,
   onChange,
 }: {
+  month: string
   days: CalendarDay[]
   draft: Draft
+  /** Liên kết làm bù theo bản nháp. */
+  links: MakeupLinks
+  /** Lý do không chọn được ngày được bù của Chủ nhật này (null khi chọn được hoặc chưa chọn). */
+  makeupError: (sunday: string) => string | null
   today: string
   /** Ngày đang mở khung sửa. */
   openDate: string | null
@@ -57,10 +70,24 @@ export function MonthDayGrid({
       ))}
       {days.map((day) => {
         const edit = editOf(day, draft)
-        const changed = isChanged(day, draft)
-        const note = edit.dayOff ? edit.note.trim() : ''
-        /** Chủ nhật đi làm: điều đáng chú ý nên có nhãn riêng. Ngày thường đi làm không cần chữ. */
-        const workingSunday = !edit.dayOff && isDefaultDayOff(day)
+        const makeupBy = links.byTarget.get(day.date) ?? null
+        /** Ngày nghỉ bù luôn nghỉ dù trạng thái riêng là đi làm. */
+        const off = edit.dayOff || !!makeupBy
+        const changed = isChanged(day, draft) || (!!makeupBy && makeupBy !== (day.makeupBy ?? null))
+        const note = off ? edit.note.trim() : ''
+        const holiday = isHoliday(edit)
+        /** Chủ nhật đi làm (làm bù): điều đáng chú ý nên có nhãn riêng. Ngày thường đi làm không cần chữ. */
+        const workingSunday = isWorkingSunday(day, edit)
+        const target = makeupOf(day, edit)
+        const label = holiday ? 'Nghỉ lễ' : makeupBy ? 'Nghỉ bù' : off ? 'Nghỉ' : 'Làm bù'
+        /** Dòng phụ (màn rộng): lý do nghỉ, ngày được bù hoặc Chủ nhật làm bù. */
+        const detail = workingSunday
+          ? target
+            ? `cho ${formatDayMonth(target)}`
+            : 'chưa chọn ngày'
+          : makeupBy
+            ? note || `CN ${formatDayMonth(makeupBy)} bù`
+            : note
         const open = openDate === day.date
         const isToday = day.date === today
         return (
@@ -69,11 +96,11 @@ export function MonthDayGrid({
               <button
                 type="button"
                 data-day={day.date}
-                aria-label={`${WEEKDAY_NAME[day.weekday]} ${Number(day.date.slice(8))}: ${edit.dayOff ? 'nghỉ' : 'đi làm'}${note ? `, ${note}` : ''}${changed ? ', chưa lưu' : ''}`}
-                style={edit.dayOff ? OFF_HATCH : undefined}
+                aria-label={`${WEEKDAY_NAME[day.weekday]} ${Number(day.date.slice(8))}: ${holiday ? 'nghỉ lễ chính' : makeupBy ? `nghỉ bù, Chủ nhật ${formatDayMonth(makeupBy)} làm bù` : off ? 'nghỉ' : workingSunday ? `làm bù${target ? ` cho ${formatDayMonth(target)}` : ', chưa chọn ngày được bù'}` : 'đi làm'}${note ? `, ${note}` : ''}${changed ? ', chưa lưu' : ''}`}
+                style={off ? OFF_HATCH : undefined}
                 className={cn(
                   CELL,
-                  edit.dayOff
+                  off
                     ? 'border-foreground/10 bg-muted/70 hover:border-foreground/30'
                     : workingSunday
                       ? 'border-primary/40 bg-primary/[0.04] hover:border-primary/70'
@@ -84,30 +111,36 @@ export function MonthDayGrid({
                 <span
                   className={cn(
                     'flex size-6 items-center justify-center rounded-full text-[13px] font-semibold tabular-nums',
-                    edit.dayOff && 'text-muted-foreground',
+                    off && 'text-muted-foreground',
                     isToday && 'bg-primary text-primary-foreground',
                   )}
                 >
                   {Number(day.date.slice(8))}
                 </span>
 
-                {(edit.dayOff || workingSunday) && (
+                {(off || workingSunday) && (
                   <span className="mt-auto flex w-full min-w-0 flex-col items-start gap-1">
                     {/* Điện thoại: chữ trơn cho vừa ô 40px; màn rộng: nhãn có nền. */}
                     <span
                       className={cn(
                         'max-w-full truncate text-[10px] leading-tight font-medium tracking-tight',
                         'sm:rounded sm:px-1.5 sm:py-0.5 sm:text-[11px] sm:tracking-normal',
-                        edit.dayOff
+                        off
                           ? 'text-muted-foreground sm:bg-card sm:ring-1 sm:ring-foreground/10'
                           : 'text-primary sm:bg-primary/10',
                       )}
                     >
-                      {edit.dayOff ? 'Nghỉ' : 'Đi làm'}
+                      {label}
                     </span>
-                    {note && (
-                      <span className="hidden w-full truncate text-[11px] leading-tight font-medium text-foreground/75 sm:block" title={note}>
-                        {note}
+                    {detail && (
+                      <span
+                        className={cn(
+                          'hidden w-full truncate text-[11px] leading-tight font-medium sm:block',
+                          workingSunday && !target ? 'text-amber-700 dark:text-amber-400' : 'text-foreground/75',
+                        )}
+                        title={detail}
+                      >
+                        {detail}
                       </span>
                     )}
                   </span>
@@ -127,7 +160,15 @@ export function MonthDayGrid({
               className="w-80 overflow-hidden p-0"
               onOpenAutoFocus={keepKeyboardClosedOnTouch}
             >
-              <DayEditor day={day} edit={edit} onChange={(patch) => onChange(day.date, patch)} onDone={() => onOpenDate(null)} />
+              <DayEditor
+                day={day}
+                month={month}
+                edit={edit}
+                makeupBy={makeupBy}
+                makeupError={day.weekday === 0 && open ? makeupError(day.date) : null}
+                onChange={(patch) => onChange(day.date, patch)}
+                onDone={() => onOpenDate(null)}
+              />
             </PopoverContent>
           </Popover>
         )

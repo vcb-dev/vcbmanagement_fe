@@ -1,3 +1,4 @@
+import { creditNote } from '@/features/work-calendar/month-screen'
 import { toCsv } from '@/lib/csv'
 import { formatDayMonth } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
@@ -23,10 +24,17 @@ function dayText(day: BoardDay | undefined): string {
   ]
     .filter(([a, b]) => a || b)
     .map(([a, b]) => `${a ?? '?'}-${b ?? '?'}`)
-  return shifts.join(' / ') + (day.adjusted ? ' (bổ sung)' : '')
+  return (
+    shifts.join(' / ') +
+    (day.adjusted ? ' (bổ sung)' : '') +
+    (day.creditMonth ? ` (${creditNote(day.creditMonth)})` : '')
+  )
 }
 
-/** Theo ngày: giờ từng ca của mỗi ngày đang xem, giống bảng; tổng công xem ở Chốt công tháng. */
+/**
+ * Theo ngày: giờ từng ca của mỗi ngày đang xem, giống bảng; tổng công xem ở Chốt công tháng. Ngày có công tính vào tháng
+ * khác (Chủ nhật làm bù) ghi kèm tháng đó.
+ */
 export function buildDayCsv(rows: BoardRow[], days: string[]): string {
   const header = [...PERSON_HEAD, ...days.map(formatDayMonth)]
   const lines = rows.map((row) => {

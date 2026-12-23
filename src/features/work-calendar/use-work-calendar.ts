@@ -14,7 +14,12 @@ export function useWorkCalendar(month: string) {
   })
 }
 
-/** Lưu lịch của tháng. Công chuẩn và tăng ca Chủ nhật trên các màn công đổi theo nên tải lại các màn đó. */
+/**
+ * Lưu lịch của tháng. Công chuẩn và tăng ca Chủ nhật trên các màn công đổi theo nên tải lại các màn đó; Chủ nhật làm bù
+ * cho ngày tháng khác thì lịch và công tháng đó cũng đổi, nên tải lại mọi tháng. Bảng chấm công, Đi muộn, Tổng quan tính
+ * theo lịch ngày nghỉ và Chủ nhật làm bù nên cũng tải lại. Đơn xin phép tính Chủ nhật làm bù như ngày thường nên tải lại
+ * cả tuỳ chọn của form đơn.
+ */
 export function useSaveWorkCalendar(month: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -25,9 +30,14 @@ export function useSaveWorkCalendar(month: string) {
     onSuccess: (calendar) => {
       queryClient.setQueryData(calendarKey(month), calendar)
       return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-timesheets', month] }),
-        queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-overtime-report', month] }),
+        queryClient.invalidateQueries({ queryKey: ['work-calendar'], predicate: (q) => q.queryKey[1] !== month }),
+        queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-timesheets'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance', 'full-time-overtime-report'] }),
         queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance', 'board'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance', 'late-report'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance', 'overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['leave-requests', 'options'] }),
       ])
     },
   })

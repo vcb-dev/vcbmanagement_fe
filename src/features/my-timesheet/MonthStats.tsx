@@ -155,17 +155,21 @@ function LeaveDetail({ leave }: { leave: LeaveSummary }) {
 function sundayState(summary: FullTimeSummary, monthEnded: boolean) {
   const status = summary.sundayOvertime!
   const credited = summary.sundayOvertimeWorkdays
-  const progress = `tổng công ${num(summary.totalWorkdays)}/${num(summary.standardWorkdays)}`
+  // Kinh doanh xét đủ công chuẩn theo công đi làm (công máy + online), không tính phép và ngày lễ. Máy chủ bản cũ so tổng công.
+  const progress =
+    status.workedWorkdays !== undefined && status.standardWorkdays !== undefined
+      ? `công đi làm ${num(status.workedWorkdays)}/${num(status.standardWorkdays)}, không tính phép, ngày lễ`
+      : `tổng công ${num(summary.totalWorkdays)}/${num(summary.standardWorkdays)}`
   if (status.shifts === 0 && credited === 0) {
-    return { value: 0, pending: false, detail: monthEnded ? 'Tháng này không làm Chủ nhật nghỉ.' : 'Tháng này chưa làm Chủ nhật nghỉ.' }
+    return { value: 0, pending: false, detail: monthEnded ? 'Tháng này không làm Chủ nhật.' : 'Tháng này chưa làm Chủ nhật.' }
   }
   if (status.reachedStandard || credited > 0) {
-    return { value: credited || status.potentialWorkdays, pending: false, detail: `${status.shifts} ca vào Chủ nhật nghỉ, đã đủ công chuẩn.` }
+    return { value: credited || status.potentialWorkdays, pending: false, detail: `${status.shifts} ca vào Chủ nhật, đã đủ công chuẩn.` }
   }
   if (monthEnded) {
     return { value: 0, pending: false, detail: `Không đủ công chuẩn (${progress}) nên ${status.shifts} ca Chủ nhật không được tính.` }
   }
-  return { value: status.potentialWorkdays, pending: true, detail: `${status.shifts} ca vào Chủ nhật nghỉ, đang ${progress}.` }
+  return { value: status.potentialWorkdays, pending: true, detail: `${status.shifts} ca vào Chủ nhật, đang ${progress}.` }
 }
 
 /**
@@ -257,7 +261,9 @@ export function MonthStats({
         value: num(fullTime?.totalWorkdays ?? 0),
         unit: standard === undefined ? 'công' : `/ ${num(standard)} công`,
         loading: sheetLoading,
-        hint: `Tổng công / ${standard ?? '…'} công chuẩn. Tổng công = công máy + làm online 80% lương + ngày lễ + phép; tăng ca, xin phép không cộng vào`,
+        hint:
+          `Tổng công / ${standard ?? '…'} công chuẩn. Tổng công = công máy + làm online 80% lương + ngày lễ + phép; tăng ca, xin phép không cộng vào` +
+          (source?.fullTime?.sundayOvertime?.applies ? '. Kinh doanh: công chuẩn = số ngày trong tháng − 4 − ngày lễ' : ''),
       })
     }
     stats.push(workdays('machine', 'Công máy', (s) => s.machineWorkdays, 'Theo chấm công: ca có giờ vào hoặc giờ ra được 0,5 công'))
@@ -267,7 +273,7 @@ export function MonthStats({
       )
     }
     if (nonZero((s) => s.holidayWorkdays)) {
-      stats.push(workdays('holiday', 'Ngày lễ', (s) => s.holidayWorkdays, 'Công nghỉ lễ + nghỉ bù do quản lý nhập'))
+      stats.push(workdays('holiday', 'Ngày lễ', (s) => s.holidayWorkdays, '1 công mỗi ngày lễ chính theo lịch công ty, quản lý có thể điều chỉnh'))
     }
     if (nonZero((s) => s.leaveWorkdays)) {
       stats.push(workdays('leaveDays', 'Phép', (s) => s.leaveWorkdays, 'Công phép của tháng, trừ vào phép năm'))
@@ -305,7 +311,8 @@ export function MonthStats({
             <p className="font-medium">Tăng ca Chủ nhật</p>
             <p className="mt-1 text-muted-foreground">{sunday.detail}</p>
             <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
-              Mỗi ca làm vào Chủ nhật nghỉ được 0,25 công, tính khi tổng công tháng đủ công chuẩn. Không cộng vào tổng công.
+              Mỗi ca làm vào Chủ nhật được 0,25 công, tính khi công đi làm đủ công chuẩn (số ngày trong tháng − 4 − ngày lễ; nghỉ
+              phép cũng là ngày nghỉ). Không cộng vào tổng công.
             </p>
           </>
         ) : undefined,

@@ -24,10 +24,13 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
 export function MonthlyTimesheetList({
   rows,
   standardWorkdays,
+  salesStandardWorkdays,
   onSelect,
 }: {
   rows: FullTimeTimesheetRow[]
   standardWorkdays: number
+  /** Công chuẩn Kinh doanh (số ngày − 4 − ngày lễ), hiện thêm khi khác công chuẩn chung. */
+  salesStandardWorkdays?: number
   onSelect: (id: string) => void
 }) {
   return (
@@ -35,7 +38,13 @@ export function MonthlyTimesheetList({
       <div className="flex items-center justify-between gap-3 border-b border-b-foreground/20 bg-muted px-3 py-2 text-sm font-semibold">
         <span>Nhân sự</span>
         <span className="text-right">
-          Tổng công <span className="text-xs font-normal text-muted-foreground">/ chuẩn {formatWorkdays(standardWorkdays)}</span>
+          Tổng công{' '}
+          <span className="text-xs font-normal text-muted-foreground">
+            / chuẩn {formatWorkdays(standardWorkdays)}
+            {salesStandardWorkdays !== undefined && salesStandardWorkdays !== standardWorkdays && (
+              <> · KD {formatWorkdays(salesStandardWorkdays)}</>
+            )}
+          </span>
         </span>
       </div>
       <ul>
@@ -61,6 +70,9 @@ export function MonthlyTimesheetList({
                   </span>
                   <span className="shrink-0 text-base leading-tight font-semibold text-primary tabular-nums">
                     {formatWorkdays(row.totalWorkdays)}
+                    {row.standardWorkdays !== undefined && row.standardWorkdays !== standardWorkdays && (
+                      <span className="ml-1 text-xs font-normal text-muted-foreground">/ {formatWorkdays(row.standardWorkdays)}</span>
+                    )}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">

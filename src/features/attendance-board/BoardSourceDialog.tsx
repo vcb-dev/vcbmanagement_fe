@@ -39,6 +39,11 @@ export function BoardSourceDialog({ board, onClose }: { board: AttendanceBoard; 
             Quản lý bổ sung hoặc sửa giờ cho ngày đã qua, bắt buộc ghi chú. Giờ gốc vẫn được giữ và khôi phục được; không ai
             tự sửa công của chính mình.
           </li>
+          <li>
+            Ngày nghỉ tô nền theo lịch Ngày nghỉ &amp; công chuẩn. Chủ nhật làm bù tính công vào tháng của ngày được bù (trừ
+            Kinh doanh, part-time): bảng tháng đó có thêm cột Chủ nhật này; ở tháng của Chủ nhật, giờ vẫn hiện nhưng mờ và
+            không cộng vào tổng.
+          </li>
           <li>Bảng tự tải lại mỗi 30 giây.</li>
         </ul>
       </DialogContent>

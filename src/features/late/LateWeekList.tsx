@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { creditNote } from '@/features/work-calendar/month-screen'
 import { formatDayMonth, formatDuration, weekdayShort } from '@/lib/format'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
@@ -65,15 +66,17 @@ export function LateWeekList({
                   {events.map((e) => (
                     <span
                       key={`${e.date}-${e.shift}`}
+                      title={e.creditMonth ? `${creditNote(e.creditMonth)}, không cộng vào tháng này` : undefined}
                       className={cn(
                         'rounded-md px-1.5 py-0.5 text-[11px] leading-4 tabular-nums',
-                        e.minutes > 0
+                        e.minutes > 0 && !e.creditMonth
                           ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
                           : 'bg-muted text-muted-foreground',
                       )}
                     >
                       {weekdayShort(e.date)} {formatDayMonth(e.date)} · {SHIFT_LABEL[e.shift].replace('Ca ', '')}{' '}
                       <b className="font-semibold">{e.minutes > 0 ? formatDuration(e.minutes) : 'có phép'}</b>
+                      {e.creditMonth && ` · tính vào T${Number(e.creditMonth.slice(5))}`}
                     </span>
                   ))}
                 </span>

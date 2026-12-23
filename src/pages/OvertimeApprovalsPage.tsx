@@ -1,6 +1,7 @@
-import { CircleAlert, ClockPlus, Search } from 'lucide-react'
+import { CheckCheck, CircleAlert, ClockPlus, Loader2, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageContainer } from '@/components/page-container'
 import { PageHeader } from '@/components/page-header'
 import { PaginationFooter } from '@/components/pagination-footer'
@@ -11,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMe } from '@/features/auth/use-auth'
 import { OvertimeApprovalCard, STATUS_LABEL } from '@/features/overtime-approvals/OvertimeApprovalCard'
 import type { OvertimeApprovalStatus } from '@/features/overtime-approvals/overtime-approvals.types'
-import { useOvertimeApprovals } from '@/features/overtime-approvals/use-overtime-approvals'
+import { useApproveAllOvertime, useOvertimeApprovals } from '@/features/overtime-approvals/use-overtime-approvals'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { NO_SCROLLBAR } from '@/lib/scroll'
@@ -56,6 +57,11 @@ function OvertimeApprovalsView() {
   })
   const data = query.data
   const counts = data?.counts
+  const approveAll = useApproveAllOvertime()
+  const [confirmAll, setConfirmAll] = useState(false)
+  /** Số dòng chờ duyệt mình duyệt được theo bộ lọc (tìm kiếm, "Gửi tôi duyệt"), không phụ thuộc tab đang xem. */
+  const reviewable = data?.reviewablePending ?? 0
+  const filter = { q: q || undefined, approver: mineOnly ? ('me' as const) : undefined }
 
   return (
     <PageContainer>
@@ -123,6 +129,12 @@ function OvertimeApprovalsView() {
               Gửi tôi duyệt
             </button>
           )}
+          {reviewable > 0 && (
+            <Button size="sm" className="h-9" disabled={approveAll.isPending} onClick={() => setConfirmAll(true)}>
+              {approveAll.isPending ? <Loader2 className="animate-spin" /> : <CheckCheck />}
+              Duyệt tất cả ({reviewable.toLocaleString('vi-VN')})
+            </Button>
+          )}
         </div>
       </div>
 
@@ -154,6 +166,17 @@ function OvertimeApprovalsView() {
       )}
 
       <PaginationFooter data={data} unit="ngày tăng ca" onPageChange={setPage} />
+
+      <ConfirmDialog
+        open={confirmAll}
+        title={`Duyệt tất cả ${reviewable.toLocaleString('vi-VN')} tăng ca?`}
+        description={`Duyệt mọi tăng ca đang chờ bạn duyệt${q ? ` khớp “${q}”` : ''}${mineOnly ? ', chỉ dòng gửi bạn' : ''}, kể cả dòng ở trang khác. Giờ tăng ca (×1,25) được tính ngay vào màn Tăng ca và Chốt công tháng. Vẫn đổi lại được từng dòng sau đó.`}
+        confirmLabel="Duyệt tất cả"
+        variant="default"
+        pending={approveAll.isPending}
+        onCancel={() => setConfirmAll(false)}
+        onConfirm={() => approveAll.mutate(filter, { onSettled: () => setConfirmAll(false) })}
+      />
     </PageContainer>
   )
 }
