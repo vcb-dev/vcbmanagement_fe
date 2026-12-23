@@ -1,4 +1,4 @@
-import { Download, Info, RefreshCw, Search, Users } from 'lucide-react'
+import { FileSpreadsheet, Info, RefreshCw, Search, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { MonthNav } from '@/components/month-nav'
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDepartments } from '@/features/departments/use-departments'
-import { downloadMonthlyCsv } from '@/features/monthly-timesheets/monthly-export'
+import { downloadMonthlyExcel } from '@/features/monthly-timesheets/monthly-export'
 import {
   MANUAL_FIELDS,
   STATUS_LABEL,
@@ -30,7 +30,6 @@ import { MonthlyTimesheetTable } from '@/features/monthly-timesheets/MonthlyTime
 import { useFullTimeTimesheets, useUpdateFullTimeTimesheet } from '@/features/monthly-timesheets/use-monthly-timesheets'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { getApiErrorMessage } from '@/lib/api-client'
-import { FEATURES } from '@/lib/features'
 import { formatMonth, normalizeSearch, todayYmd } from '@/lib/format'
 import { NO_SCROLLBAR } from '@/lib/scroll'
 import { displayName } from '@/lib/user-display'
@@ -111,6 +110,24 @@ export function MonthlyTimesheetsPage() {
     setPage(1)
   }
 
+  /** Bộ lọc đang dùng, ghi vào đầu file Excel để biết file gồm những ai. */
+  function filterLabels(): string[] {
+    const labels: string[] = []
+    if (tab !== ALL) labels.push(STATUS_LABEL[tab as ConfirmationStatus])
+    if (department === UNASSIGNED) labels.push('Chưa gán bộ phận')
+    else if (department !== ALL) labels.push(departments.find((d) => d.id === department)?.name ?? 'Bộ phận đã chọn')
+    const extraFilter = EXTRA_FILTERS.find((f) => f.value === extra)
+    if (extraFilter) labels.push(extraFilter.label)
+    if (query.trim()) labels.push(`tìm "${query.trim()}"`)
+    return labels
+  }
+
+  function exportExcel() {
+    if (!report || filtered.length === 0) return
+    downloadMonthlyExcel(report, filtered, filterLabels())
+    toast.success(`Đã xuất Excel chốt công ${formatMonth(month).toLowerCase()}: ${filtered.length} nhân sự`)
+  }
+
   function saveCell(row: FullTimeTimesheetRow, field: ManualField, value: number) {
     const name = MANUAL_FIELDS.find((f) => f.field === field)!.short.toLowerCase()
     return update
@@ -144,12 +161,14 @@ export function MonthlyTimesheetsPage() {
             <Info />
             Nguồn dữ liệu
           </Button>
-          {FEATURES.exportData && (
-            <Button disabled={filtered.length === 0} onClick={() => downloadMonthlyCsv(month, filtered)}>
-              <Download />
-              Xuất dữ liệu
-            </Button>
-          )}
+          <Button
+            disabled={!report || filtered.length === 0}
+            onClick={exportExcel}
+            title={`Xuất ${filtered.length} nhân sự đang hiện (theo bộ lọc) ra file Excel`}
+          >
+            <FileSpreadsheet />
+            Xuất Excel
+          </Button>
         </div>
       </div>
 
