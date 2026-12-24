@@ -1,4 +1,4 @@
-import { AlertTriangle, ExternalLink, FileText, Loader2, Paperclip } from 'lucide-react'
+import { AlertTriangle, ExternalLink, FileText, Loader2, Paperclip, Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -21,6 +21,7 @@ import {
   formatNumber,
   routeLabel,
 } from './leave-request-format'
+import { LeaveRequestFormDialog } from './LeaveRequestFormDialog'
 import type { LeaveRequestDetail } from './leave-requests.types'
 import { attachmentUrl, useLeaveRequestAction, useLeaveRequestDetail } from './use-leave-requests'
 
@@ -149,10 +150,13 @@ function ReviewForm({
   detail,
   variant,
   onDone,
+  extra,
 }: {
   detail: LeaveRequestDetail
   variant: 'card' | 'sheet'
   onDone?: () => void
+  /** Nút khác nằm cùng hàng, bên trái (Sửa đơn). */
+  extra?: ReactNode
 }) {
   const action = useLeaveRequestAction()
   const [note, setNote] = useState('')
@@ -164,7 +168,13 @@ function ReviewForm({
       return
     }
     try {
-      await action.mutateAsync({ id: detail.id, action: kind, note })
+      await action.mutateAsync({
+        id: detail.id,
+        action: kind,
+        note,
+        // Máy chủ bản cũ không có `editedAt` và không nhận trường này.
+        seenEditedAt: detail.editedAt === undefined ? undefined : (detail.editedAt ?? ''),
+      })
       setNote('')
       onDone?.()
     } catch {
@@ -187,6 +197,7 @@ function ReviewForm({
         placeholder={detail.status === 'approved' ? 'Lý do huỷ duyệt' : 'Ví dụ: Đồng ý, nhớ bàn giao đầy đủ'}
       />
       <div className="flex justify-end gap-2">
+        {extra && <div className="mr-auto">{extra}</div>}
         {detail.canReject && (
           <Button variant="outline" className="shrink-0 transition-colors" onClick={() => void run('reject')} disabled={pending}>
             {pending && action.variables?.action === 'reject' && <Loader2 className="animate-spin" />}
@@ -223,6 +234,7 @@ export function LeaveRequestDetailPanel({
   const { data: detail, isPending, isError, error } = useLeaveRequestDetail(id)
   const action = useLeaveRequestAction()
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [editing, setEditing] = useState(false)
   const card = variant === 'card'
 
   if (!id) {
@@ -257,6 +269,12 @@ export function LeaveRequestDetailPanel({
   const meta = TYPE_META[detail.type]
   const reviewed = detail.status === 'approved' || detail.status === 'rejected'
   const canReview = detail.canApprove || detail.canReject
+  const editButton = detail.canEdit && (
+    <Button variant="outline" className="shrink-0 transition-colors" onClick={() => setEditing(true)}>
+      <Pencil />
+      Sửa đơn
+    </Button>
+  )
 
   return (
     <div className={cn('flex flex-col gap-4', card ? 'rounded-xl border bg-card p-5 shadow-xs' : cn(SHEET_PAD, 'flex-1'))}>
@@ -337,6 +355,12 @@ export function LeaveRequestDetailPanel({
             </ul>
           </Row>
         )}
+        {detail.editedAt && (
+          <Row label="Sửa lần cuối">
+            {detail.editedBy ? `${detail.editedBy.name} · ` : ''}
+            <span className="tabular-nums">{formatDateTime(detail.editedAt)}</span>
+          </Row>
+        )}
       </dl>
 
       <LeaveBox detail={detail} />
@@ -352,15 +376,21 @@ export function LeaveRequestDetailPanel({
         </Box>
       )}
 
-      {canReview && <ReviewForm key={detail.id} detail={detail} variant={variant} onDone={onDone} />}
+      {canReview && <ReviewForm key={detail.id} detail={detail} variant={variant} onDone={onDone} extra={editButton} />}
 
-      {detail.canCancel && (
-        <div className={cn('flex justify-end border-t pt-4', !card && !canReview && STICKY_FOOTER)}>
-          <Button variant="outline" className="shrink-0 transition-colors" onClick={() => setConfirmCancel(true)}>
-            Rút đơn
-          </Button>
+      {(detail.canCancel || (editButton && !canReview)) && (
+        <div className={cn('flex justify-end gap-2 border-t pt-4', !card && !canReview && STICKY_FOOTER)}>
+          {detail.canCancel && (
+            <Button variant="outline" className="shrink-0 transition-colors" onClick={() => setConfirmCancel(true)}>
+              Rút đơn
+            </Button>
+          )}
+          {!canReview && editButton}
         </div>
       )}
+
+      {/* Chỉ dựng khi mở: form cần giờ ca của người gửi, màn duyệt xem lướt nhiều đơn thì không tải thừa. */}
+      {editing && detail.canEdit && <LeaveRequestFormDialog open onOpenChange={setEditing} request={detail} />}
 
       <ConfirmDialog
         open={confirmCancel}

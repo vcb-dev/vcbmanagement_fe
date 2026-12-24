@@ -8,8 +8,17 @@ import { useLateQuota } from './use-leave-requests'
 /**
  * Quỹ phút đi muộn có phép còn lại của người gửi trong tháng của ngày trên đơn, hiện ở form xin đi muộn.
  * `requested`: số phút đang nhập trên form, để báo khi xin nhiều hơn phần quỹ còn lại.
+ * `editing`: đơn đi muộn đang chờ mà form đang sửa, để không đếm chính nó vào các đơn chờ khác.
  */
-export function LateQuotaCard({ date, requested }: { date: string; requested: number }) {
+export function LateQuotaCard({
+  date,
+  requested,
+  editing,
+}: {
+  date: string
+  requested: number
+  editing?: { date: string; minutes: number }
+}) {
   const month = date.slice(0, 7)
   const { data, isPending, isError } = useLateQuota(month, true)
   const [year, mon] = month.split('-')
@@ -28,6 +37,9 @@ export function LateQuotaCard({ date, requested }: { date: string; requested: nu
 
   const quota = data?.quota ?? LATE_EXCUSE_MINUTES
   const left = data?.left ?? 0
+  const counted = !!editing && editing.date.slice(0, 7) === month
+  const pendingCount = (data?.pendingCount ?? 0) - (counted ? 1 : 0)
+  const pendingMinutes = (data?.pendingMinutes ?? 0) - (counted ? editing.minutes : 0)
   const tone = left === 0 ? 'empty' : left < requested ? 'short' : 'ok'
 
   return (
@@ -64,8 +76,7 @@ export function LateQuotaCard({ date, requested }: { date: string; requested: nu
       {data && (
         <p className="text-xs text-muted-foreground tabular-nums">
           Đã dùng {data.used} phút
-          {data.pendingCount > 0 &&
-            ` · ${data.pendingCount} đơn đang chờ duyệt (xin ${data.pendingMinutes} phút, chưa trừ vào quỹ)`}
+          {pendingCount > 0 && ` · ${pendingCount} đơn ${counted ? 'khác ' : ''}đang chờ duyệt (xin ${pendingMinutes} phút, chưa trừ vào quỹ)`}
         </p>
       )}
       {data && tone !== 'ok' && (

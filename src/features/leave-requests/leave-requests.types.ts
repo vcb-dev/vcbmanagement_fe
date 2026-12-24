@@ -67,6 +67,9 @@ export interface LeaveRequest {
   /** Phép đã trừ vào các tháng (đơn nghỉ có trừ phép đã duyệt). */
   leaveDeduction: LeaveAllocation[] | null
   attachments: LeaveRequestAttachment[]
+  /** Lần sửa nội dung gần nhất; null = chưa sửa lần nào. Máy chủ bản cũ không gửi. */
+  editedAt?: string | null
+  editedBy?: PersonRef | null
   createdAt: string
 }
 
@@ -104,6 +107,8 @@ export interface LeaveRequestDetail extends LeaveRequest {
   canCancel: boolean
   canApprove: boolean
   canReject: boolean
+  /** Người gửi sửa đơn đang chờ; admin, quản lý sửa đơn đã duyệt. Máy chủ bản cũ không gửi. */
+  canEdit?: boolean
 }
 
 export type LeaveRequestCounts = Record<LeaveRequestStatus | 'all', number>
@@ -148,6 +153,15 @@ export interface CreateLeaveRequestInput {
   attachments: File[]
 }
 
+/** Sửa đơn: gửi lại cả form, `attachments` là file thêm mới. */
+export interface UpdateLeaveRequestInput extends Omit<CreateLeaveRequestInput, 'approverId' | 'acknowledged'> {
+  id: string
+  /** Id các file đính kèm bỏ khỏi đơn. */
+  removeAttachments: string[]
+  /** `editedAt` của bản đang sửa, "" = chưa sửa lần nào: máy chủ báo lỗi nếu người khác vừa sửa. */
+  seenEditedAt: string
+}
+
 /** Chuông thông báo: đơn chờ mình duyệt, và kết quả đơn của mình chưa xem. */
 export interface LeaveNotifications {
   toReview: {
@@ -172,6 +186,8 @@ export interface LeaveNotifications {
     reviewer: string | null
     reviewNote: string | null
     reviewedAt: string
+    /** Admin, quản lý vừa sửa đơn sau khi duyệt. Máy chủ bản cũ không gửi. */
+    edited?: { at: string; by: string | null } | null
   }[]
 }
 
@@ -183,6 +199,18 @@ export interface LeaveRequestOptions {
   leaveIncludesSundays?: boolean
   /** Chủ nhật làm bù (công ty đi làm), "YYYY-MM-DD": đơn nghỉ tính như ngày thường. Máy chủ bản cũ không gửi. */
   makeupSundays?: string[]
+}
+
+/** `GET /leave-requests/:id/edit-options`: như trên nhưng theo người gửi đơn, kèm giờ ca của người đó. */
+export interface LeaveEditOptions extends LeaveRequestOptions {
+  schedule: {
+    morningStart: string
+    morningEnd: string
+    afternoonStart: string
+    afternoonEnd: string
+    evening: { start: string; end: string } | null
+    saturdayEnd: string | null
+  }
 }
 
 export interface LateQuota {

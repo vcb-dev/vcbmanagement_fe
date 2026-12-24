@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, Loader2, UserRound } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, FilePen, Loader2, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -62,7 +62,7 @@ type OvertimeResult = OvertimeNotifications['decided'][number]
 /**
  * Chuông thông báo ở góc trên, mọi vai trò. Số trên chuông là mọi việc đang chờ người dùng:
  * - Chấm công của bạn: chưa check-in / quên check-out (nhắc lại mỗi 5 phút tới khi bấm Đã nhận).
- * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, chưa bấm Đã xem.
+ * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, hoặc đơn đã duyệt vừa bị sửa, chưa bấm Đã xem.
  * - Đơn chờ bạn duyệt: hết khi duyệt hoặc từ chối đơn (người duyệt; thay huy hiệu cũ trên menu).
  * - Tăng ca của bạn: kết quả duyệt tăng ca, chưa bấm Đã xem. Tăng ca chờ bạn duyệt: hết khi duyệt hoặc từ chối.
  * - Nhân sự thiếu chấm công: người mình quản lý (HR / admin: người chưa có quản lý), nhắc lại mỗi 10 phút.
@@ -180,6 +180,22 @@ export function NotificationBell({ className }: { className?: string }) {
       )
     }
     for (const r of leave?.decided ?? []) {
+      const { edited } = r
+      if (edited) {
+        // Mã có giờ sửa: đơn được sửa lần nữa thì báo lại.
+        once(`result:${r.id}:${edited.at}`, () =>
+          toast.info(`Đơn ${r.summary} vừa được sửa`, {
+            id: `result:${r.id}:${edited.at}`,
+            description: edited.by ? `Người sửa: ${edited.by}` : undefined,
+            duration: 8000,
+            action: {
+              label: 'Đã xem',
+              onClick: () => seen.mutate([r.id], { onError: (err) => toast.error(getApiErrorMessage(err)) }),
+            },
+          }),
+        )
+        continue
+      }
       const approved = r.status === 'approved'
       once(`result:${r.id}`, () =>
         (approved ? toast.success : toast.error)(`Đơn ${r.summary} ${approved ? 'đã được duyệt' : 'bị từ chối'}`, {
@@ -443,6 +459,21 @@ function ReminderRow({
 }
 
 function ResultRow({ item, busy, onSeen }: { item: LeaveResult; busy: boolean; onSeen: () => void }) {
+  if (item.edited) {
+    return (
+      <Row
+        tone="info"
+        icon={<FilePen className="size-4" />}
+        title={
+          <>
+            Đơn đã duyệt của bạn <span className="font-medium">vừa được sửa</span>: {item.summary}
+          </>
+        }
+        meta={`${item.edited.by ? `${item.edited.by} · ` : ''}${formatDateTime(item.edited.at)}`}
+        action={<AckButton label="Đã xem" busy={busy} onClick={onSeen} />}
+      />
+    )
+  }
   const approved = item.status === 'approved'
   return (
     <Row

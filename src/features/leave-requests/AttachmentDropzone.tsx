@@ -59,23 +59,26 @@ export function AttachmentDropzone({
   onChange,
   onError,
   disabled,
+  max = MAX_ATTACHMENTS,
 }: {
   files: File[]
   onChange: (files: File[]) => void
   /** Báo lỗi bằng tiếng Việt; null khi lần thêm gần nhất hợp lệ. */
   onError: (message: string | null) => void
   disabled?: boolean
+  /** Số file còn thêm được (sửa đơn: trừ các file đã có trên đơn). */
+  max?: number
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
-  const full = files.length >= MAX_ATTACHMENTS
+  const full = files.length >= max
 
   function add(incoming: File[]) {
     if (disabled || incoming.length === 0) return
     const wrongType = incoming.find((f) => !isAccepted(f))
     const tooBig = incoming.find((f) => isAccepted(f) && f.size > MAX_BYTES)
     const valid = incoming.filter((f) => isAccepted(f) && f.size <= MAX_BYTES)
-    const room = MAX_ATTACHMENTS - files.length
+    const room = max - files.length
     if (wrongType) onError(`"${wrongType.name}" không phải ảnh JPEG / PNG / WebP hoặc PDF`)
     else if (tooBig) onError(`File "${tooBig.name}" lớn hơn ${MAX_ATTACHMENT_MB}MB`)
     else if (valid.length > room) onError(`Đính kèm tối đa ${MAX_ATTACHMENTS} file`)
@@ -206,7 +209,7 @@ export function AttachmentDropzone({
               )}
             </span>
             <span className="text-xs text-muted-foreground">
-              Còn thêm được {MAX_ATTACHMENTS - files.length} file · ảnh hoặc PDF ≤ {MAX_ATTACHMENT_MB}MB
+              Còn thêm được {max - files.length} file · ảnh hoặc PDF ≤ {MAX_ATTACHMENT_MB}MB
             </span>
           </button>
         </>
