@@ -1,4 +1,4 @@
-import { Info, Loader2 } from 'lucide-react'
+import { Info, Loader2, Paperclip, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { DateInput } from '@/components/date-input'
@@ -17,7 +17,15 @@ import { ROLE_LABEL } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 import { AttachmentDropzone } from './AttachmentDropzone'
 import { LateQuotaCard } from './LateQuotaCard'
-import { MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, OFFSITE_LABEL, TYPE_META, TYPE_ORDER, formatNumber } from './leave-request-format'
+import {
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_MB,
+  OFFSITE_LABEL,
+  TYPE_META,
+  TYPE_ORDER,
+  fileSizeLabel,
+  formatNumber,
+} from './leave-request-format'
 import {
   endTimeOf,
   leaveDaysBetween,
@@ -29,8 +37,15 @@ import {
   type EndPart,
   type SundayRule,
 } from './leave-range'
-import type { LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
-import { useApprovers, useCreateLeaveRequest, useLeaveRequestOptions } from './use-leave-requests'
+import type { LeaveRequestAttachment, LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
+import {
+  attachmentUrl,
+  useApprovers,
+  useCreateLeaveRequest,
+  useLeaveEditOptions,
+  useLeaveRequestOptions,
+  useUpdateLeaveRequest,
+} from './use-leave-requests'
 
 const LAST_APPROVER_KEY = 'vcb.leave-requests.approver'
 /** Ô chọn người duyệt đang tạm ẩn (bật lại ở lib/features.ts). */
@@ -137,35 +152,98 @@ function QuickPicks({ values, current, unit, onPick }: { values: number[]; curre
   )
 }
 
+/** File đã có trên đơn đang sửa: bấm × để bỏ, bỏ nhầm thì hoàn tác được tới khi lưu. */
+function ExistingAttachments({
+  requestId,
+  attachments,
+  removed,
+  onChange,
+  disabled,
+}: {
+  requestId: string
+  attachments: LeaveRequestAttachment[]
+  removed: string[]
+  onChange: (removed: string[]) => void
+  disabled?: boolean
+}) {
+  return (
+    <ul className="space-y-1.5">
+      {attachments.map((f) => {
+        const gone = removed.includes(f.id)
+        return (
+          <li key={f.id} className={cn('flex items-center gap-2.5 rounded-md border p-1.5 pr-2 text-xs', gone && 'border-dashed')}>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
+              <Paperclip className="size-4" />
+            </span>
+            {gone ? (
+              <span className="min-w-0 flex-1 truncate text-muted-foreground line-through">{f.fileName}</span>
+            ) : (
+              <a
+                href={attachmentUrl(requestId, f.id)}
+                target="_blank"
+                rel="noreferrer"
+                className="min-w-0 flex-1 truncate text-primary hover:underline"
+              >
+                {f.fileName}
+              </a>
+            )}
+            <span className="shrink-0 text-muted-foreground tabular-nums">{gone ? 'Sẽ bỏ' : fileSizeLabel(f.sizeBytes)}</span>
+            <button
+              type="button"
+              aria-label={gone ? `Giữ lại ${f.fileName}` : `Bỏ ${f.fileName}`}
+              disabled={disabled}
+              onClick={() => onChange(gone ? removed.filter((id) => id !== f.id) : [...removed, f.id])}
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:p-2"
+            >
+              {gone ? <Undo2 className="size-3.5" /> : <X className="size-3.5" />}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /**
  * Form xin phép thay cho form Lark: họ tên, mã nhân viên lấy từ tài khoản đăng nhập; các trường riêng hiện theo hình thức.
  * Như form Lark, mọi trường hiện ra đều bắt buộc, trừ file xác nhận duyệt nghỉ của quản lý (chọn, dán hoặc kéo thả, lưu trên R2).
+ * `request`: sửa đơn đó thay vì tạo mới. Người gửi sửa đơn đang chờ; admin, quản lý sửa đơn đã duyệt của nhân sự, khi đó giờ ca,
+ * loại nhân sự và cách tính Chủ nhật lấy theo người gửi đơn.
  */
 export function LeaveRequestFormDialog({
   open,
   onOpenChange,
   onCreated,
+  request,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreated: (detail: LeaveRequestDetail) => void
+  onCreated?: (detail: LeaveRequestDetail) => void
+  request?: LeaveRequestDetail
 }) {
+  const editing = !!request
   const { data: me } = useMe()
   const { data: today } = useAttendanceToday()
-  const { data: approvers = [], isLoading: approversLoading } = useApprovers(open && PICK_APPROVER)
+  const { data: approvers = [], isLoading: approversLoading } = useApprovers(open && !editing && PICK_APPROVER)
   const create = useCreateLeaveRequest()
-  const { data: options } = useLeaveRequestOptions(open)
+  const update = useUpdateLeaveRequest()
+  const saving = create.isPending || update.isPending
+  const { data: ownOptions } = useLeaveRequestOptions(open && !editing)
+  const { data: editOptions } = useLeaveEditOptions(open && request ? request.id : null)
+  const options = editing ? editOptions : ownOptions
   const offsiteAllowed = options?.offsiteAllowed ?? true
   /** Kinh doanh đi làm Chủ nhật: số ngày nghỉ tính cả Chủ nhật, nghỉ Chủ nhật thì đúng Chủ nhật. */
-  const includeSundays = options?.leaveIncludesSundays ?? false
+  const includeSundays = options?.leaveIncludesSundays ?? request?.includeSundays ?? false
   /** Chủ nhật được tính vào số ngày nghỉ: mọi Chủ nhật (Kinh doanh), hoặc chỉ Chủ nhật làm bù (công ty đi làm). */
   const sundayRule = useMemo<SundayRule>(
     () => includeSundays || new Set(options?.makeupSundays ?? []),
     [includeSundays, options?.makeupSundays],
   )
 
-  const schedule = today?.schedule
-  const isPartTime = me?.employmentType === 'part_time'
+  const schedule = editing ? editOptions?.schedule : today?.schedule
+  const isPartTime = (request ? request.user.employmentType : me?.employmentType) === 'part_time'
+  /** Admin, quản lý sửa đơn của nhân sự khác. */
+  const forOther = !!request && !!me && request.user.id !== me.id
 
   const [type, setType] = useState<LeaveRequestType>('leave')
   const [startDate, setStartDate] = useState(todayYmd())
@@ -179,14 +257,33 @@ export function LeaveRequestFormDialog({
   const [reason, setReason] = useState('')
   const [approverId, setApproverId] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [removedFiles, setRemovedFiles] = useState<string[]>([])
   const [acknowledged, setAcknowledged] = useState(false)
+  /** Bản đơn lúc mở form: lưu mà đơn đã bị người khác sửa thì máy chủ báo lỗi thay vì ghi đè. */
+  const [seenEditedAt, setSeenEditedAt] = useState('')
   /** Giờ mặc định theo ca của người gửi: về sớm lấy giờ hết ca chiều, còn lại lấy giờ vào ca sáng. */
   const defaultTime = (t: LeaveRequestType) =>
     (t === 'early_leave' ? schedule?.afternoonEnd : schedule?.morningStart)?.slice(0, 5) ?? (t === 'early_leave' ? '17:30' : '08:00')
 
-  // Xoá form mỗi lần mở.
+  // Xoá form mỗi lần mở; sửa đơn thì điền sẵn nội dung đang có.
   useEffect(() => {
     if (!open) return
+    setFiles([])
+    setRemovedFiles([])
+    if (request) {
+      setType(request.type)
+      setStartDate(request.startDate)
+      setStartTime(request.startTime)
+      setLeaveDays(request.leaveDays ?? 1)
+      setDeduct(request.deductAnnualLeave)
+      setHandover(request.handover ?? '')
+      setExcuseUnit('minute')
+      setExcuseValue(String(request.hours ? Math.round(request.hours * 60) : DEFAULT_EXCUSE_MINUTES))
+      setOffsiteKind(request.offsiteKind)
+      setReason(request.reason)
+      setSeenEditedAt(request.editedAt ?? '')
+      return
+    }
     setType('leave')
     setStartDate(todayYmd())
     setStartTime(defaultTime('leave'))
@@ -197,21 +294,20 @@ export function LeaveRequestFormDialog({
     setExcuseValue(String(DEFAULT_EXCUSE_MINUTES))
     setOffsiteKind(null)
     setReason('')
-    setFiles([])
     setAcknowledged(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   // Chọn sẵn người duyệt lần trước (nếu vẫn còn trong danh sách).
   useEffect(() => {
-    if (!open || !PICK_APPROVER || approversLoading) return
+    if (!open || editing || !PICK_APPROVER || approversLoading) return
     const last = readLastApprover()
     setApproverId(approvers.some((a) => a.id === last) ? last : approvers.length === 1 ? approvers[0].id : '')
-  }, [open, approversLoading, approvers])
+  }, [open, editing, approversLoading, approvers])
 
   function changeType(next: LeaveRequestType) {
     setType(next)
-    setStartTime(defaultTime(next))
+    setStartTime(request?.type === next ? request.startTime : defaultTime(next))
   }
 
   /** Cùng luật với máy chủ: trước giờ ra ca sáng là ca sáng; có ca tối thì từ giờ ra ca chiều trở đi là ca tối. */
@@ -259,6 +355,8 @@ export function LeaveRequestFormDialog({
 
   const [dateLabel, timeLabel] = DATE_LABEL[type]
   const excuse = type === 'late_arrival' || type === 'early_leave'
+  /** Số file đã có trên đơn đang sửa mà chưa bấm bỏ. */
+  const keptFiles = (request?.attachments ?? []).filter((f) => !removedFiles.includes(f.id)).length
   /** Các trường bắt buộc còn trống, theo thứ tự trên form. */
   const missingFields = [
     !startDate && dateLabel.toLowerCase(),
@@ -269,14 +367,19 @@ export function LeaveRequestFormDialog({
     excuse && !(excuseMinutes > 0) && 'thời gian xin phép',
     type === 'offsite' && !offsiteKind && 'chi tiết công việc bên ngoài',
     !reason.trim() && 'lý do xin phép',
-    PICK_APPROVER && !approverId && 'quản lý trực tiếp',
-    !acknowledged && 'xác nhận đã nắm rõ quy định',
+    !editing && PICK_APPROVER && !approverId && 'quản lý trực tiếp',
+    !editing && !acknowledged && 'xác nhận đã nắm rõ quy định',
   ].filter((f): f is string => typeof f === 'string')
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (missingFields.length) {
       toast.error(`Còn thiếu: ${missingFields.join(', ')}.`)
+      return
+    }
+    // Bỏ một file, thêm đủ 3 file rồi hoàn tác thì quá số file.
+    if (keptFiles + files.length > MAX_ATTACHMENTS) {
+      toast.error(`Đính kèm tối đa ${MAX_ATTACHMENTS} file, tính cả file đã có trên đơn.`)
       return
     }
     if (type === 'leave' && leaveDays > MAX_LEAVE_DAYS) {
@@ -287,21 +390,24 @@ export function LeaveRequestFormDialog({
       toast.error(`Thời gian xin phép tối đa ${MAX_EXCUSE_MINUTES} phút (8 giờ).`)
       return
     }
+    const fields = {
+      type,
+      reason: reason.trim(),
+      startDate,
+      startTime,
+      attachments: files,
+      ...(type === 'leave' ? { leaveDays, deductAnnualLeave: deduct!, handover: handover.trim() } : {}),
+      ...(excuse ? { minutes: excuseMinutes } : {}),
+      ...(type === 'offsite' ? { offsiteKind: offsiteKind! } : {}),
+    }
     try {
-      const res = await create.mutateAsync({
-        type,
-        reason: reason.trim(),
-        startDate,
-        startTime,
-        approverId: PICK_APPROVER ? approverId : undefined,
-        acknowledged,
-        attachments: files,
-        ...(type === 'leave' ? { leaveDays, deductAnnualLeave: deduct!, handover: handover.trim() } : {}),
-        ...(excuse ? { minutes: excuseMinutes } : {}),
-        ...(type === 'offsite' ? { offsiteKind: offsiteKind! } : {}),
-      })
-      if (PICK_APPROVER) saveLastApprover(approverId)
-      onCreated(res.data)
+      if (request) {
+        await update.mutateAsync({ ...fields, id: request.id, removeAttachments: removedFiles, seenEditedAt })
+      } else {
+        const res = await create.mutateAsync({ ...fields, approverId: PICK_APPROVER ? approverId : undefined, acknowledged })
+        if (PICK_APPROVER) saveLastApprover(approverId)
+        onCreated?.(res.data)
+      }
       onOpenChange(false)
     } catch (err) {
       toast.error(getApiErrorMessage(err))
@@ -313,10 +419,26 @@ export function LeaveRequestFormDialog({
       <DialogContent className="max-h-[92dvh] gap-0 overflow-hidden p-0 sm:max-w-xl">
         <form onSubmit={submit} className="flex max-h-[92dvh] min-h-0 flex-col">
           <DialogHeader className="border-b px-5 pt-5 pb-4">
-            <DialogTitle>Tạo đơn xin phép</DialogTitle>
+            <DialogTitle>
+              {request ? (forOther ? `Sửa đơn của ${request.user.name}` : 'Sửa đơn xin phép') : 'Tạo đơn xin phép'}
+            </DialogTitle>
             <DialogDescription className="text-xs">
-              Đơn gửi tới {PICK_APPROVER ? 'quản lý trực tiếp' : 'các leader và quản lý'} để duyệt. Các trường đều bắt buộc, trừ file xác nhận của quản lý. Họ tên và mã nhân viên lấy theo
-              tài khoản của bạn{me ? ` (${me.fullName || me.email})` : ''}.
+              {request ? (
+                request.status === 'approved' ? (
+                  <>
+                    Đơn đã duyệt, lưu xong vẫn là Đã duyệt. Phép năm và công được tính lại theo nội dung mới, {request.user.name} nhận
+                    được thông báo.
+                  </>
+                ) : (
+                  <>Đơn đang chờ duyệt. Lưu xong, người duyệt nhận được thông báo đơn vừa sửa.</>
+                )
+              ) : (
+                <>
+                  Đơn gửi tới {PICK_APPROVER ? 'quản lý trực tiếp' : 'các leader và quản lý'} để duyệt. Các trường đều bắt buộc, trừ
+                  file xác nhận của quản lý. Họ tên và mã nhân viên lấy theo tài khoản của bạn
+                  {me ? ` (${me.fullName || me.email})` : ''}.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -549,9 +671,18 @@ export function LeaveRequestFormDialog({
                     onPick={(n) => setExcuseValue(String(n))}
                   />
                 </div>
-                {type === 'late_arrival' && (
+                {/* API chỉ có quỹ của chính mình; sửa đơn của người khác thì quỹ của họ xem ở chi tiết đơn. */}
+                {type === 'late_arrival' && !forOther && (
                   <div className="pt-1.5">
-                    <LateQuotaCard date={startDate} requested={excuseMinutes} />
+                    <LateQuotaCard
+                      date={startDate}
+                      requested={excuseMinutes}
+                      editing={
+                        request?.type === 'late_arrival'
+                          ? { date: request.startDate, minutes: Math.round((request.hours ?? 0) * 60) }
+                          : undefined
+                      }
+                    />
                   </div>
                 )}
               </section>
@@ -597,7 +728,7 @@ export function LeaveRequestFormDialog({
               />
             </section>
 
-            {PICK_APPROVER && (
+            {PICK_APPROVER && !editing && (
               <section className="space-y-1.5">
                 <Label className="text-xs font-medium">Quản lý trực tiếp (người duyệt)</Label>
                 <Select value={approverId} onValueChange={setApproverId} disabled={approversLoading}>
@@ -629,30 +760,49 @@ export function LeaveRequestFormDialog({
                 Đơn nghỉ phép viết tay hoặc ảnh chụp tin nhắn có sự đồng ý. Ảnh hoặc PDF, tối đa {MAX_ATTACHMENTS} file, mỗi
                 file ≤ {MAX_ATTACHMENT_MB}MB.
               </p>
-              <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                Nếu chưa có sự đồng ý mà nghỉ thì coi là nghỉ không phép.
-              </p>
-              <AttachmentDropzone files={files} onChange={setFiles} onError={(message) => message && toast.error(message)} disabled={create.isPending} />
+              {!forOther && (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                  Nếu chưa có sự đồng ý mà nghỉ thì coi là nghỉ không phép.
+                </p>
+              )}
+              {request && request.attachments.length > 0 && (
+                <ExistingAttachments
+                  requestId={request.id}
+                  attachments={request.attachments}
+                  removed={removedFiles}
+                  onChange={setRemovedFiles}
+                  disabled={saving}
+                />
+              )}
+              <AttachmentDropzone
+                files={files}
+                onChange={setFiles}
+                onError={(message) => message && toast.error(message)}
+                disabled={saving}
+                max={MAX_ATTACHMENTS - keptFiles}
+              />
             </section>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
-              <input
-                type="checkbox"
-                checked={acknowledged}
-                onChange={(e) => setAcknowledged(e.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              <span>Tôi đã nắm rõ quy định của công ty về việc nghỉ phép.</span>
-            </label>
+            {!editing && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={acknowledged}
+                  onChange={(e) => setAcknowledged(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span>Tôi đã nắm rõ quy định của công ty về việc nghỉ phép.</span>
+              </label>
+            )}
           </div>
 
           <DialogFooter className="mx-0 mb-0 px-5 py-3">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={create.isPending}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
               Huỷ
             </Button>
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending && <Loader2 className="animate-spin" />}
-              Gửi đơn
+            <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="animate-spin" />}
+              {editing ? 'Lưu thay đổi' : 'Gửi đơn'}
             </Button>
           </DialogFooter>
         </form>

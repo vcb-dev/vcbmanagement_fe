@@ -1,15 +1,18 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import axios from 'axios'
 import { toast } from 'sonner'
 import { API_BASE_URL, apiClient, getApiErrorMessage } from '@/lib/api-client'
 import type {
   ApproverOption,
   CreateLeaveRequestInput,
   LateQuota,
+  LeaveEditOptions,
   LeaveNotifications,
   LeaveRequestDetail,
   LeaveRequestListParams,
   LeaveRequestOptions,
   LeaveRequestPage,
+  UpdateLeaveRequestInput,
 } from './leave-requests.types'
 
 const KEY = ['leave-requests'] as const
@@ -130,6 +133,16 @@ export function useLeaveRequestOptions(enabled: boolean) {
   })
 }
 
+/** Giờ ca và cách tính ngày nghỉ của người gửi đơn đang sửa (quản lý sửa đơn của người khác). */
+export function useLeaveEditOptions(id: string | null) {
+  return useQuery({
+    queryKey: [...KEY, 'edit-options', id],
+    queryFn: async () => (await apiClient.get<{ data: LeaveEditOptions }>(`/leave-requests/${id}/edit-options`)).data.data,
+    enabled: Boolean(id),
+    staleTime: 5 * 60_000,
+  })
+}
+
 export function useApprovers(enabled: boolean) {
   return useQuery({
     queryKey: [...KEY, 'approvers'],
@@ -161,17 +174,20 @@ function useInvalidateAll() {
   }
 }
 
+function toFormData({ attachments, ...fields }: { attachments: File[] } & Record<string, unknown>): FormData {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== null) form.append(key, String(value))
+  }
+  for (const file of attachments) form.append('attachments', file)
+  return form
+}
+
 export function useCreateLeaveRequest() {
   const invalidate = useInvalidateAll()
   return useMutation({
     mutationFn: async (input: CreateLeaveRequestInput) => {
-      const form = new FormData()
-      const { attachments, ...fields } = input
-      for (const [key, value] of Object.entries(fields)) {
-        if (value !== undefined && value !== null) form.append(key, String(value))
-      }
-      for (const file of attachments) form.append('attachments', file)
-      const res = await apiClient.post<{ message: string; data: LeaveRequestDetail }>('/leave-requests', form)
+      const res = await apiClient.post<{ message: string; data: LeaveRequestDetail }>('/leave-requests', toFormData({ ...input }))
       return res.data
     },
     onSuccess: (data) => {
@@ -181,15 +197,33 @@ export function useCreateLeaveRequest() {
   })
 }
 
+/** Sửa đơn: người gửi sửa đơn đang chờ, admin / quản lý sửa đơn đã duyệt. */
+export function useUpdateLeaveRequest() {
+  const invalidate = useInvalidateAll()
+  return useMutation({
+    mutationFn: async ({ id, removeAttachments, ...fields }: UpdateLeaveRequestInput) => {
+      const res = await apiClient.patch<{ message: string; data: LeaveRequestDetail }>(
+        `/leave-requests/${id}`,
+        toFormData({ ...fields, removeAttachments: removeAttachments.join(',') }),
+      )
+      return res.data
+    },
+    onSuccess: (data) => toast.success(data.message),
+    // Lỗi cũng làm mới: đơn có thể vừa được duyệt hoặc vừa được người khác sửa.
+    onSettled: invalidate,
+  })
+}
+
 type Action = 'cancel' | 'approve' | 'reject'
 
 export function useLeaveRequestAction() {
   const invalidate = useInvalidateAll()
   return useMutation({
-    mutationFn: async ({ id, action, note }: { id: string; action: Action; note?: string }) => {
+    /** `seenEditedAt`: bản đơn đang xem ("" = chưa sửa lần nào), để không duyệt nhầm nội dung vừa được sửa. */
+    mutationFn: async ({ id, action, note, seenEditedAt }: { id: string; action: Action; note?: string; seenEditedAt?: string }) => {
       const res = await apiClient.post<{ message: string; data: LeaveRequestDetail }>(
         `/leave-requests/${id}/${action}`,
-        action === 'cancel' ? undefined : { note: note?.trim() || undefined },
+        action === 'cancel' ? undefined : { note: note?.trim() || undefined, seenEditedAt },
       )
       return res.data
     },
@@ -197,6 +231,10 @@ export function useLeaveRequestAction() {
       toast.success(data.message)
       invalidate()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err))
+      // Đơn vừa được sửa, rút hoặc người khác xử lý: tải lại để thấy nội dung mới.
+      if (axios.isAxiosError(err) && err.response?.status === 409) invalidate()
+    },
   })
 }

@@ -88,6 +88,7 @@ const LeaveRequestRow = memo(function LeaveRequestRow({
           <span className="line-clamp-1 text-xs text-muted-foreground">{item.reason}</span>
           <span className="text-[11px] text-muted-foreground tabular-nums">
             Gửi {formatDateTime(item.createdAt)}
+            {item.editedAt ? ' · Đã sửa' : ''}
             {item.approver
               ? ` · Người duyệt: ${item.approver.name}`
               : routeLabel(item)
