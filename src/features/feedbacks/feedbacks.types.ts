@@ -1,5 +1,5 @@
 import type { EmploymentType } from '@/features/auth/auth.types'
-import type { FeedbackReplyView, FeedbackStatus } from '@/features/part-time/part-time.types'
+import type { FeedbackAttachmentView, FeedbackReplyView, FeedbackStatus } from '@/features/part-time/part-time.types'
 
 export type { FeedbackReplyView, FeedbackStatus }
 
@@ -30,6 +30,7 @@ export interface FeedbackListItem {
 }
 
 export interface FeedbackDetail extends FeedbackListItem {
+  attachments: FeedbackAttachmentView[]
   replies: FeedbackReplyView[]
 }
 

@@ -8,7 +8,7 @@ import { formatDuration, formatHours, formatTime, formatWorkDate } from '@/lib/f
 import { lateLevelLabel, lateLevelTone } from '@/lib/late-levels'
 import { cn } from '@/lib/utils'
 import { PART_TIME_DAY_LABEL, PART_TIME_DAY_STYLE, partTimeDayKind } from './part-time-day-status'
-import { SHIFT_LABEL, type PartTimeDayView, type PartTimeShiftView, type WorkShift } from './part-time.types'
+import { SHIFT_LABEL, windowLabel, type PartTimeDayView, type PartTimeShiftView, type WorkShift } from './part-time.types'
 
 const SHIFT_ICONS: Record<WorkShift, LucideIcon> = {
   morning: Sun,
@@ -66,7 +66,7 @@ function ShiftSection({
           <Icon className="size-4 text-muted-foreground" />
           {SHIFT_LABEL[shift.shift]}
           <span className="text-xs text-muted-foreground">
-            ({shift.window.start}–{shift.window.end})
+            ({windowLabel(shift.window)})
           </span>
         </span>
         <div className="flex items-center gap-2">

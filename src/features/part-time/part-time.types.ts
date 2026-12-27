@@ -8,7 +8,8 @@ export type FeedbackStatus = 'open' | 'resolved'
 
 export interface PartTimeShiftView {
   shift: WorkShift
-  window: { start: string; end: string }
+  /** `leaveFrom`: thứ 7 được về từ giờ này, không tính về sớm; giờ làm vẫn tính tới `end` nếu ở lại. */
+  window: { start: string; end: string; leaveFrom?: string }
   mode: 'offline' | 'online' | 'none'
   source: 'machine' | 'manual' | null
   inAt: string | null
@@ -114,11 +115,17 @@ export interface PartTimeGridRow {
   totalHours: number
 }
 
+/** Ảnh kèm feedback hoặc kèm câu trả lời, xem qua `feedbackImageUrl`. */
+export interface FeedbackAttachmentView {
+  id: string
+}
+
 export interface FeedbackReplyView {
   id: string
   content: string
   status: FeedbackStatus
   createdAt: string
+  attachments: FeedbackAttachmentView[]
   user: {
     id: string
     name: string
@@ -131,7 +138,13 @@ export interface FeedbackView {
   content: string
   status: FeedbackStatus
   createdAt: string
+  attachments: FeedbackAttachmentView[]
   replies: FeedbackReplyView[]
+}
+
+/** Giờ ca để hiển thị, vd "13:20–17:20" hoặc thứ 7 "13:20–17:20, được về từ 16:00". */
+export function windowLabel({ start, end, leaveFrom }: PartTimeShiftView['window']): string {
+  return `${start}–${end}${leaveFrom ? `, được về từ ${leaveFrom}` : ''}`
 }
 
 export const SHIFT_LABEL: Record<WorkShift, string> = {

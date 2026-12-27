@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDayMonth, formatHours, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { PartTimeShiftView } from './part-time.types'
+import { windowLabel, type PartTimeShiftView } from './part-time.types'
 import { useDeleteShiftEntry, useUpsertShiftEntry } from './use-part-time-admin'
 
 function windowDurationHours(window: { start: string; end: string }): number {
@@ -117,7 +117,7 @@ export function ShiftHoursDialog({
 
   const shiftName =
     shift.shift === 'morning' ? 'sáng' : shift.shift === 'afternoon' ? 'chiều' : 'tối'
-  const title = `${user.name} · Ca ${shiftName} ${formatDayMonth(date)} (${shift.window.start}–${shift.window.end})`
+  const title = `${user.name} · Ca ${shiftName} ${formatDayMonth(date)} (${windowLabel(shift.window)})`
 
   let machineText = 'Máy chấm: chưa có giờ'
   if (shift.inAt && shift.outAt) {

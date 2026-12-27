@@ -1,15 +1,21 @@
-import { FileText, Upload, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FileText, ImagePlus, Upload, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_MB, fileSizeLabel } from './leave-request-format'
 
-const ACCEPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
-const ACCEPT_EXT = /\.(jpe?g|png|webp|pdf)$/i
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const IMAGE_ACCEPT = { types: IMAGE_TYPES, ext: /\.(jpe?g|png|webp)$/i, label: 'ảnh JPEG / PNG / WebP', noun: 'ảnh' }
+const FILE_ACCEPT = {
+  types: [...IMAGE_TYPES, 'application/pdf'],
+  ext: /\.(jpe?g|png|webp|pdf)$/i,
+  label: 'ảnh JPEG / PNG / WebP hoặc PDF',
+  noun: 'file',
+}
 const MAX_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024
 const PASTE_KEY = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.userAgent) ? '⌘V' : 'Ctrl+V'
 
 /** Một số ứng dụng kéo file sang không kèm mimetype, khi đó xét theo đuôi file. */
-const isAccepted = (f: File) => (f.type ? ACCEPT_TYPES.includes(f.type) : ACCEPT_EXT.test(f.name))
+const isAcceptedBy = (accept: typeof FILE_ACCEPT, f: File) => (f.type ? accept.types.includes(f.type) : accept.ext.test(f.name))
 
 const hasFiles = (dt: DataTransfer | null) => !!dt && Array.from(dt.types).includes('Files')
 
@@ -51,8 +57,9 @@ function ImageThumb({ file }: { file: File }) {
 }
 
 /**
- * Đính kèm file xác nhận: bấm để chọn, dán (Ctrl/⌘+V) ở bất kỳ đâu trong form, hoặc kéo thả vào cửa sổ.
+ * Đính kèm file (đơn xin phép) hoặc chỉ ảnh (feedback, `imageOnly`): bấm để chọn, dán (Ctrl/⌘+V) ở bất kỳ đâu trong form, hoặc kéo thả vào cửa sổ.
  * Chỉ lắng nghe khi đang hiện (form đang mở). Dán vào ô chữ mà clipboard có chữ thì để ô chữ nhận như thường.
+ * Form nằm sẵn trên trang (ô trả lời feedback) thì truyền `scope` để chỉ nhận dán / thả trong form đó.
  */
 export function AttachmentDropzone({
   files,
@@ -60,6 +67,9 @@ export function AttachmentDropzone({
   onError,
   disabled,
   max = MAX_ATTACHMENTS,
+  imageOnly = false,
+  compact = false,
+  scope,
 }: {
   files: File[]
   onChange: (files: File[]) => void
@@ -68,7 +78,15 @@ export function AttachmentDropzone({
   disabled?: boolean
   /** Số file còn thêm được (sửa đơn: trừ các file đã có trên đơn). */
   max?: number
+  /** Chỉ nhận ảnh, không nhận PDF. */
+  imageOnly?: boolean
+  /** Nút nhỏ thay cho ô kéo thả lớn. */
+  compact?: boolean
+  /** Phần tử nhận dán / kéo thả; mặc định là cả trang. */
+  scope?: RefObject<HTMLElement | null>
 }) {
+  const accept = imageOnly ? IMAGE_ACCEPT : FILE_ACCEPT
+  const isAccepted = (f: File) => isAcceptedBy(accept, f)
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const full = files.length >= max
@@ -79,20 +97,21 @@ export function AttachmentDropzone({
     const tooBig = incoming.find((f) => isAccepted(f) && f.size > MAX_BYTES)
     const valid = incoming.filter((f) => isAccepted(f) && f.size <= MAX_BYTES)
     const room = max - files.length
-    if (wrongType) onError(`"${wrongType.name}" không phải ảnh JPEG / PNG / WebP hoặc PDF`)
+    if (wrongType) onError(`"${wrongType.name}" không phải ${accept.label}`)
     else if (tooBig) onError(`File "${tooBig.name}" lớn hơn ${MAX_ATTACHMENT_MB}MB`)
-    else if (valid.length > room) onError(`Đính kèm tối đa ${MAX_ATTACHMENTS} file`)
+    else if (valid.length > room) onError(`Đính kèm tối đa ${MAX_ATTACHMENTS} ${accept.noun}`)
     else onError(null)
     if (valid.length && room > 0) onChange([...files, ...valid.slice(0, room)])
   }
 
-  // Listener gắn ở document một lần; gọi qua ref để luôn dùng danh sách file mới nhất.
+  // Listener gắn một lần ở document (hoặc `scope`); gọi qua ref để luôn dùng danh sách file mới nhất.
   const addRef = useRef(add)
   useLayoutEffect(() => {
     addRef.current = add
   })
 
   useEffect(() => {
+    const target = (scope?.current ?? document) as Document
     let depth = 0
     const onPaste = (e: ClipboardEvent) => {
       const dt = e.clipboardData
@@ -126,19 +145,19 @@ export function AttachmentDropzone({
       setDragging(false)
       addRef.current(Array.from(e.dataTransfer!.files))
     }
-    document.addEventListener('paste', onPaste)
-    document.addEventListener('dragenter', onDragEnter)
-    document.addEventListener('dragleave', onDragLeave)
-    document.addEventListener('dragover', onDragOver)
-    document.addEventListener('drop', onDrop)
+    target.addEventListener('paste', onPaste)
+    target.addEventListener('dragenter', onDragEnter)
+    target.addEventListener('dragleave', onDragLeave)
+    target.addEventListener('dragover', onDragOver)
+    target.addEventListener('drop', onDrop)
     return () => {
-      document.removeEventListener('paste', onPaste)
-      document.removeEventListener('dragenter', onDragEnter)
-      document.removeEventListener('dragleave', onDragLeave)
-      document.removeEventListener('dragover', onDragOver)
-      document.removeEventListener('drop', onDrop)
+      target.removeEventListener('paste', onPaste)
+      target.removeEventListener('dragenter', onDragEnter)
+      target.removeEventListener('dragleave', onDragLeave)
+      target.removeEventListener('dragover', onDragOver)
+      target.removeEventListener('drop', onDrop)
     }
-  }, [])
+  }, [scope])
 
   return (
     <div className="space-y-2">
@@ -177,7 +196,7 @@ export function AttachmentDropzone({
           <input
             ref={input}
             type="file"
-            accept={ACCEPT_TYPES.join(',')}
+            accept={accept.types.join(',')}
             multiple
             className="sr-only"
             tabIndex={-1}
@@ -187,31 +206,50 @@ export function AttachmentDropzone({
               e.target.value = ''
             }}
           />
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => input.current?.click()}
-            className={cn(
-              'flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-4 py-4 text-center transition-colors',
-              'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-              dragging ? 'border-primary bg-primary/5 dark:bg-primary/10' : 'hover:border-foreground/30 hover:bg-muted/40',
-            )}
-          >
-            <Upload className={cn('size-5', dragging ? 'text-primary' : 'text-muted-foreground')} />
-            <span className="text-sm font-medium">
-              {dragging ? (
-                'Thả file vào đây'
-              ) : (
-                <>
-                  <span className="pointer-fine:hidden">Chạm để chọn ảnh hoặc PDF</span>
-                  <span className="hidden pointer-fine:inline">Kéo thả, dán ({PASTE_KEY}) hoặc bấm để chọn file</span>
-                </>
+          {compact ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => input.current?.click()}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md border border-dashed px-2.5 py-1.5 text-xs transition-colors pointer-coarse:py-2.5',
+                'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                dragging ? 'border-primary bg-primary/5 dark:bg-primary/10' : 'hover:border-foreground/30 hover:bg-muted/40',
               )}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Còn thêm được {max - files.length} file · ảnh hoặc PDF ≤ {MAX_ATTACHMENT_MB}MB
-            </span>
-          </button>
+            >
+              <ImagePlus className={cn('size-4', dragging ? 'text-primary' : 'text-muted-foreground')} />
+              <span className="font-medium">{dragging ? `Thả ${accept.noun} vào đây` : `Thêm ${accept.noun}`}</span>
+              <span className="text-muted-foreground">
+                còn {max - files.length} {accept.noun} · ≤ {MAX_ATTACHMENT_MB}MB
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => input.current?.click()}
+              className={cn(
+                'flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-4 py-4 text-center transition-colors',
+                'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                dragging ? 'border-primary bg-primary/5 dark:bg-primary/10' : 'hover:border-foreground/30 hover:bg-muted/40',
+              )}
+            >
+              <Upload className={cn('size-5', dragging ? 'text-primary' : 'text-muted-foreground')} />
+              <span className="text-sm font-medium">
+                {dragging ? (
+                  `Thả ${accept.noun} vào đây`
+                ) : (
+                  <>
+                    <span className="pointer-fine:hidden">Chạm để chọn {imageOnly ? 'ảnh' : 'ảnh hoặc PDF'}</span>
+                    <span className="hidden pointer-fine:inline">Kéo thả, dán ({PASTE_KEY}) hoặc bấm để chọn {accept.noun}</span>
+                  </>
+                )}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Còn thêm được {max - files.length} {accept.noun} · {imageOnly ? 'mỗi ảnh' : 'ảnh hoặc PDF'} ≤ {MAX_ATTACHMENT_MB}MB
+              </span>
+            </button>
+          )}
         </>
       )}
     </div>

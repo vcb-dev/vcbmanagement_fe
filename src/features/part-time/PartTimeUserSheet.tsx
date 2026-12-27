@@ -9,6 +9,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { isSaturday } from '@/features/attendance/saturday-hours'
 import { useDepartments } from '@/features/departments/use-departments'
 import { MonthCalendar } from '@/features/my-timesheet/MonthCalendar'
 import { formatMonth, todayYmd } from '@/lib/format'
@@ -102,6 +103,7 @@ export function PartTimeUserSheet({
       window: {
         start: department?.afternoonStart ?? '13:30',
         end: department?.afternoonEnd ?? '17:30',
+        ...(department?.saturdayEnd && isSaturday(selectedYmd) ? { leaveFrom: department.saturdayEnd } : {}),
       },
       mode: 'none',
       source: null,
@@ -137,7 +139,7 @@ export function PartTimeUserSheet({
       })
     }
     return res
-  }, [department, row?.department])
+  }, [department, row?.department, selectedYmd])
 
   const selectedDay = dayMap.get(selectedYmd)
   const effectiveDay = useMemo((): PartTimeDayView | undefined => {

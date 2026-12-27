@@ -12,6 +12,7 @@ import {
   ClockPlus,
   FileCheck,
   FileClock,
+  Megaphone,
   MessageSquare,
   Radio,
   ScanFace,
@@ -212,6 +213,14 @@ export const NAV_GROUPS: NavGroup[] = [
         description: 'Trao đổi về bản chốt công các tháng',
         roles: MANAGER_ROLES,
         badge: 'feedbackOpen',
+      },
+      {
+        title: 'Thông báo nhân sự',
+        url: '/announcements',
+        icon: Megaphone,
+        description: 'Gửi thông báo quan trọng, nhân sự phải bấm Đã nhận mới chấm công được',
+        // Chỉ admin, không gồm HR (khớp @Roles('admin') ở BE).
+        roles: ['admin'],
       },
       { title: 'Trợ lý AI', url: '/assistant', icon: Sparkles, description: 'Hỏi đáp với AI nội bộ' },
     ],

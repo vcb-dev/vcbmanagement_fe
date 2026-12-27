@@ -107,10 +107,13 @@ export function returnToWork(end: LeaveEnd, sundays: SundayRule = false): { date
   return { date: day, half: 'morning' }
 }
 
-/** Giờ hết nghỉ của ngày cuối: hết buổi sáng là giờ ra ca sáng; hết ngày là giờ ra ca chiều (thứ 7 có giờ ra riêng thì theo đó). */
-export function endTimeOf(end: LeaveEnd, shifts: ShiftTimes): string {
+/**
+ * Giờ hết nghỉ của ngày cuối: hết buổi sáng là giờ ra ca sáng; hết ngày là giờ ra ca chiều (thứ 7 có giờ ra riêng thì theo đó,
+ * Chủ nhật làm bù cho thứ 7 (`saturdayMakeups`) cũng vậy).
+ */
+export function endTimeOf(end: LeaveEnd, shifts: ShiftTimes, saturdayMakeups: readonly string[] = []): string {
   if (end.part === 'morning') return shifts.morningEnd.slice(0, 5)
-  const saturday = weekday(end.date) === 6 && shifts.saturdayEnd
+  const saturday = (weekday(end.date) === 6 || saturdayMakeups.includes(end.date)) && shifts.saturdayEnd
   return (saturday ? shifts.saturdayEnd! : shifts.afternoonEnd).slice(0, 5)
 }
 

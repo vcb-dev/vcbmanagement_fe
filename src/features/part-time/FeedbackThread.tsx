@@ -1,10 +1,13 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { formatFeedbackTime, replyNextStatus } from '@/features/feedbacks/feedback-format'
+import { FeedbackImages } from '@/features/feedbacks/FeedbackImages'
 import { useFeedbacks, useReplyToFeedback } from '@/features/feedbacks/use-feedbacks'
+import { AttachmentDropzone } from '@/features/leave-requests/AttachmentDropzone'
 import { formatMonth } from '@/lib/format'
 import { ROLE_LABEL } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
@@ -31,6 +34,8 @@ function FeedbackCard({
   readOnly: boolean
 }) {
   const [content, setContent] = useState('')
+  const [images, setImages] = useState<File[]>([])
+  const formRef = useRef<HTMLFormElement>(null)
   const reply = useReplyToFeedback()
 
   const handleSubmit = async (e: FormEvent) => {
@@ -39,8 +44,9 @@ function FeedbackCard({
     if (!trimmed) return
 
     try {
-      await reply.mutateAsync({ id: feedback.id, content: trimmed })
+      await reply.mutateAsync({ id: feedback.id, content: trimmed, images })
       setContent('')
+      setImages([])
     } catch {
       // Lỗi đã được báo bằng toast trong useReplyToFeedback.
     }
@@ -57,6 +63,7 @@ function FeedbackCard({
 
       <div className="rounded-md bg-muted/40 p-3 text-sm">
         <p className="whitespace-pre-wrap font-medium text-foreground">{feedback.content}</p>
+        <FeedbackImages feedbackId={feedback.id} attachments={feedback.attachments} className="mt-3" />
       </div>
 
       {feedback.replies.length > 0 && (
@@ -78,6 +85,7 @@ function FeedbackCard({
                 </span>
               </div>
               <p className="whitespace-pre-wrap text-foreground">{r.content}</p>
+              <FeedbackImages feedbackId={feedback.id} attachments={r.attachments} className="pt-1" />
             </div>
           ))}
         </div>
@@ -88,7 +96,7 @@ function FeedbackCard({
           Bản chốt công đã được xác nhận, không trả lời thêm được.
         </p>
       ) : (
-        <form onSubmit={handleSubmit} className="pt-2 space-y-2">
+        <form ref={formRef} onSubmit={handleSubmit} className="pt-2 space-y-2">
           <Textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -96,6 +104,15 @@ function FeedbackCard({
             rows={2}
             maxLength={2000}
             required
+          />
+          <AttachmentDropzone
+            imageOnly
+            compact
+            scope={formRef}
+            files={images}
+            onChange={setImages}
+            onError={(message) => message && toast.error(message)}
+            disabled={reply.isPending}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">

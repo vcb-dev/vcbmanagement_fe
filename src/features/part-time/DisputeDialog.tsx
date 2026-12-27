@@ -9,10 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useCreateFeedback } from '@/features/feedbacks/use-feedbacks'
+import { AttachmentDropzone } from '@/features/leave-requests/AttachmentDropzone'
 import { getApiErrorMessage } from '@/lib/api-client'
-import { useDisputeSheet } from './use-part-time'
 
 export function DisputeDialog({
   sheetId,
@@ -29,9 +30,9 @@ export function DisputeDialog({
   initialContent?: string
 }) {
   const [content, setContent] = useState(initialContent)
-  const dispute = useDisputeSheet()
+  const [images, setImages] = useState<File[]>([])
   const createFeedback = useCreateFeedback()
-  const isPending = dispute.isPending || createFeedback.isPending
+  const isPending = createFeedback.isPending
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -46,16 +47,9 @@ export function DisputeDialog({
     }
 
     try {
-      if (sheetType === 'part_time') {
-        await dispute.mutateAsync({ id: sheetId, content: trimmed })
-      } else {
-        await createFeedback.mutateAsync({
-          sheetType: 'full_time',
-          sheetId,
-          content: trimmed,
-        })
-      }
+      await createFeedback.mutateAsync({ sheetType, sheetId, content: trimmed, images })
       setContent('')
+      setImages([])
       onOpenChange(false)
     } catch (err) {
       toast.error(getApiErrorMessage(err))
@@ -86,6 +80,14 @@ export function DisputeDialog({
             <div className="flex justify-end text-xs text-muted-foreground">
               <span>{content.length}/2000</span>
             </div>
+            <Label>Hình ảnh (không bắt buộc)</Label>
+            <AttachmentDropzone
+              imageOnly
+              files={images}
+              onChange={setImages}
+              onError={(message) => message && toast.error(message)}
+              disabled={isPending}
+            />
           </div>
 
           <DialogFooter>

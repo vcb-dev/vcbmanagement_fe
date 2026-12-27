@@ -199,6 +199,8 @@ export interface LeaveRequestOptions {
   leaveIncludesSundays?: boolean
   /** Chủ nhật làm bù (công ty đi làm), "YYYY-MM-DD": đơn nghỉ tính như ngày thường. Máy chủ bản cũ không gửi. */
   makeupSundays?: string[]
+  /** Các Chủ nhật trong `makeupSundays` làm bù cho thứ 7: về theo giờ thứ 7. Máy chủ bản cũ không gửi. */
+  saturdayMakeups?: string[]
 }
 
 /** `GET /leave-requests/:id/edit-options`: như trên nhưng theo người gửi đơn, kèm giờ ca của người đó. */
