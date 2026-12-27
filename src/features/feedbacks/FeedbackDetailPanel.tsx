@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ExternalLink, Loader2, MessageSquare, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useMe } from '@/features/auth/use-auth'
+import { AttachmentDropzone } from '@/features/leave-requests/AttachmentDropzone'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { FEEDBACK_STATUS_LABEL } from '@/features/part-time/part-time.types'
 import { EMPLOYMENT_LABEL, ROLE_LABEL, initials, isAdminRole, isManagerRole } from '@/lib/user-display'
@@ -14,6 +16,7 @@ import {
   sheetLabel,
   sheetLink,
 } from './feedback-format'
+import { FeedbackImages } from './FeedbackImages'
 import { FeedbackStatusBadge } from './FeedbackListPanel'
 import { useDeleteFeedback, useFeedbackDetail, useReplyToFeedback } from './use-feedbacks'
 
@@ -138,6 +141,7 @@ export function FeedbackDetailPanel({ id, onDeleted }: FeedbackDetailPanelProps)
         <div className="whitespace-pre-wrap rounded-lg bg-background p-4 text-sm leading-relaxed text-foreground border border-border/60">
           {detail.content}
         </div>
+        <FeedbackImages feedbackId={detail.id} attachments={detail.attachments} className="pt-1.5" />
       </div>
 
       {/* Replies Thread */}
@@ -180,6 +184,7 @@ export function FeedbackDetailPanel({ id, onDeleted }: FeedbackDetailPanelProps)
                 <p className="whitespace-pre-wrap text-foreground/90 leading-relaxed pt-1">
                   {reply.content}
                 </p>
+                <FeedbackImages feedbackId={detail.id} attachments={reply.attachments} className="pt-1" />
               </div>
             ))}
           </div>
@@ -197,8 +202,8 @@ export function FeedbackDetailPanel({ id, onDeleted }: FeedbackDetailPanelProps)
             key={detail.id}
             isManagerOrAdmin={isManagerOrAdmin}
             authorName={me?.fullName || me?.email || ''}
-            onSubmit={async (content) => {
-              await replyMutation.mutateAsync({ id: detail.id, content })
+            onSubmit={async (content, images) => {
+              await replyMutation.mutateAsync({ id: detail.id, content, images })
             }}
             isPending={replyMutation.isPending}
           />
@@ -227,19 +232,22 @@ function ReplyForm({
 }: {
   isManagerOrAdmin: boolean
   authorName: string
-  onSubmit: (content: string) => Promise<void>
+  onSubmit: (content: string, images: File[]) => Promise<void>
   isPending: boolean
 }) {
   const [content, setContent] = useState('')
+  const [images, setImages] = useState<File[]>([])
+  const boxRef = useRef<HTMLDivElement>(null)
 
   const handleSubmit = async () => {
     if (!content.trim()) return
-    await onSubmit(content.trim())
+    await onSubmit(content.trim(), images)
     setContent('')
+    setImages([])
   }
 
   return (
-    <div className="space-y-3">
+    <div ref={boxRef} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">
           Trả lời với tư cách <strong>{authorName}</strong>
@@ -260,6 +268,15 @@ function ReplyForm({
         maxLength={2000}
         rows={3}
         className="resize-y text-base leading-relaxed pointer-fine:text-xs"
+      />
+      <AttachmentDropzone
+        imageOnly
+        compact
+        scope={boxRef}
+        files={images}
+        onChange={setImages}
+        onError={(message) => message && toast.error(message)}
+        disabled={isPending}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">

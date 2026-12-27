@@ -51,24 +51,3 @@ export function useConfirmSheet() {
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
 }
-
-/** Nhân viên báo sai bản chốt công part-time. */
-export function useDisputeSheet() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ id, content }: { id: string; content: string }) => {
-      const res = await apiClient.post<{ message?: string; data: unknown }>(
-        `/timesheets/part-time/${id}/dispute`,
-        { content },
-      )
-      return res.data
-    },
-    onSuccess: (data) => {
-      toast.success(data.message || 'Đã gửi báo sai')
-      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
-      void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['feedbacks'] })
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
-  })
-}

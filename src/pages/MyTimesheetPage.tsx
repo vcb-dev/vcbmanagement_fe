@@ -61,6 +61,7 @@ function ProfileLine({ data }: { data: MyTimesheet }) {
     `Sáng ${schedule.morningStart}–${schedule.morningEnd}`,
     `Chiều ${schedule.afternoonStart}–${schedule.afternoonEnd}`,
     schedule.evening && `Tối ${schedule.evening.start}–${schedule.evening.end}`,
+    schedule.saturdayEnd && `Thứ 7 về ${schedule.saturdayEnd}`,
   ].filter(Boolean) as string[]
   const countedShifts = [
     `Sáng ${addHHMM(schedule.morningStart, 15)}–${addHHMM(schedule.morningEnd, 15)}`,
@@ -157,6 +158,7 @@ export function MyTimesheetPage() {
           data.offsiteDays,
           data.profile.department?.name === 'Livestream',
           data.leaveDays,
+          data.fullTime?.makeups,
         )
   }, [data, isPartTime, month, today, ptDaysMap, records, dayOff])
 
@@ -273,7 +275,7 @@ export function MyTimesheetPage() {
             attentionDays={attentionCount}
             onShowDays={showDays}
           />
-          {data && !isPartTime && <MakeupNotice month={month} makeups={data.fullTime?.makeups} />}
+          {data && !isPartTime && <MakeupNotice month={month} makeups={data.fullTime?.makeups} saturdayEnd={data.schedule.saturdayEnd} />}
         </div>
 
         {sheet.isError ? (

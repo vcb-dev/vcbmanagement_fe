@@ -240,6 +240,9 @@ export function LeaveRequestFormDialog({
     [includeSundays, options?.makeupSundays],
   )
 
+  /** Chủ nhật làm bù cho thứ 7 thì về theo giờ thứ 7 (Kinh doanh không theo làm bù). */
+  const saturdayMakeups = includeSundays ? [] : options?.saturdayMakeups
+
   const schedule = editing ? editOptions?.schedule : today?.schedule
   const isPartTime = (request ? request.user.employmentType : me?.employmentType) === 'part_time'
   /** Admin, quản lý sửa đơn của nhân sự khác. */
@@ -533,7 +536,7 @@ export function LeaveRequestFormDialog({
                           Hết buổi sáng{schedule ? ` (${endTimeOf({ date: leaveTo?.date ?? startDate, part: 'morning' }, schedule)})` : ''}
                         </SelectItem>
                         <SelectItem value="full">
-                          Hết ngày{schedule ? ` (${endTimeOf({ date: leaveTo?.date ?? startDate, part: 'full' }, schedule)})` : ''}
+                          Hết ngày{schedule ? ` (${endTimeOf({ date: leaveTo?.date ?? startDate, part: 'full' }, schedule, saturdayMakeups)})` : ''}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -576,7 +579,7 @@ export function LeaveRequestFormDialog({
                         </span>{' '}
                         đến{' '}
                         <span className="font-medium">
-                          {schedule ? endTimeOf(leaveTo, schedule) : leaveTo.part === 'morning' ? 'hết buổi sáng' : 'hết ngày'}{' '}
+                          {schedule ? endTimeOf(leaveTo, schedule, saturdayMakeups) : leaveTo.part === 'morning' ? 'hết buổi sáng' : 'hết ngày'}{' '}
                           {formatWorkDate(leaveTo.date)}
                         </span>
                         .

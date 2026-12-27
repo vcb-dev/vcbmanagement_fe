@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useMe } from '@/features/auth/use-auth'
+import { AttachmentDropzone } from '@/features/leave-requests/AttachmentDropzone'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { isManagerRole } from '@/lib/user-display'
 import { sheetLabel } from './feedback-format'
@@ -46,6 +47,7 @@ export function FeedbackFormDialog({
   const [selectedUserId, setSelectedUserId] = useState<string>('')
   const [selectedSheetKey, setSelectedSheetKey] = useState<string>('')
   const [content, setContent] = useState('')
+  const [images, setImages] = useState<File[]>([])
 
   // Deduplicate users in available options
   const uniqueUsers = useMemo(() => {
@@ -72,7 +74,9 @@ export function FeedbackFormDialog({
 
   // Xoá form mỗi lần mở dialog.
   useEffect(() => {
-    if (open) setContent('')
+    if (!open) return
+    setContent('')
+    setImages([])
   }, [open])
 
   // Chọn nhân sự mặc định một lần sau khi tải xong, để danh sách tải lại không xoá lựa chọn đang có.
@@ -111,6 +115,7 @@ export function FeedbackFormDialog({
         sheetType: type as SheetType,
         sheetId,
         content: content.trim(),
+        images,
       })
       onCreated(res.data)
       onOpenChange(false)
@@ -217,6 +222,17 @@ export function FeedbackFormDialog({
                   maxLength={2000}
                   rows={4}
                   className="resize-y text-base leading-relaxed pointer-fine:text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Hình ảnh (không bắt buộc)</Label>
+                <AttachmentDropzone
+                  imageOnly
+                  files={images}
+                  onChange={setImages}
+                  onError={(message) => message && toast.error(message)}
+                  disabled={createMutation.isPending}
                 />
               </div>
             </div>

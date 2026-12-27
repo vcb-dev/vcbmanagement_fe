@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { apiClient, getApiErrorMessage } from '@/lib/api-client'
+import { API_BASE_URL, apiClient, getApiErrorMessage } from '@/lib/api-client'
 import type { FeedbackReplyView } from '@/features/part-time/part-time.types'
 import type {
   FeedbackCounts,
@@ -71,11 +71,22 @@ export function useFeedbackSheetOptions(enabled = true) {
   })
 }
 
+/** Link xem ảnh kèm feedback hoặc kèm câu trả lời: BE chuyển hướng sang link R2 ký sẵn. */
+export function feedbackImageUrl(feedbackId: string, attachmentId: string): string {
+  return `${API_BASE_URL}/feedbacks/${feedbackId}/attachments/${attachmentId}`
+}
+
+/** Gửi feedback về một bản chốt công; `images` không bắt buộc. */
 export function useCreateFeedback() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: { sheetType: SheetType; sheetId: string; content: string }) => {
-      const res = await apiClient.post<{ message: string; data: FeedbackDetail }>('/feedbacks', payload)
+    mutationFn: async (input: { sheetType: SheetType; sheetId: string; content: string; images: File[] }) => {
+      const form = new FormData()
+      form.append('sheetType', input.sheetType)
+      form.append('sheetId', input.sheetId)
+      form.append('content', input.content)
+      for (const image of input.images) form.append('images', image)
+      const res = await apiClient.post<{ message: string; data: FeedbackDetail }>('/feedbacks', form)
       return res.data
     },
     onSuccess: (data) => {
@@ -87,13 +98,17 @@ export function useCreateFeedback() {
   })
 }
 
+/** Trả lời một feedback; `images` không bắt buộc. */
 export function useReplyToFeedback() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, content }: { id: string; content: string }) => {
+    mutationFn: async ({ id, content, images }: { id: string; content: string; images: File[] }) => {
+      const form = new FormData()
+      form.append('content', content)
+      for (const image of images) form.append('images', image)
       const res = await apiClient.post<{ message: string; data: FeedbackReplyView }>(
         `/feedbacks/${id}/replies`,
-        { content },
+        form,
       )
       return res.data
     },

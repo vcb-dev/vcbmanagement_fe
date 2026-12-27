@@ -60,6 +60,7 @@ export interface WorkSchedule {
   afternoonStart: string
   afternoonEnd: string
   evening: { start: string; end: string } | null
+  /** Giờ về thứ 7 (và Chủ nhật làm bù cho thứ 7), null = như ngày thường. */
   saturdayEnd?: string | null
   canPickShift?: boolean
 }
@@ -75,6 +76,8 @@ export interface AttendanceToday {
   date: string
   serverTime: string
   schedule: WorkSchedule
+  /** Hôm nay về theo giờ thứ 7 (`schedule.saturdayEnd`): thứ 7, hoặc Chủ nhật làm bù cho thứ 7. Máy chủ bản cũ không gửi. */
+  saturdayHours?: boolean
   /** null = công ty chưa cấu hình vị trí, không kiểm tra GPS. */
   geofence: Geofence | null
   /** required=false hoặc thiếu = chưa ghi nhận IP Wi‑Fi công ty, chưa lọc. */

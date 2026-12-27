@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { PunchBlockedNotice } from '@/features/announcements/PunchBlockedNotice'
+import { useMyAnnouncements } from '@/features/announcements/use-announcements'
 import { useMe } from '@/features/auth/use-auth'
 import type { OvertimeApproval } from '@/features/overtime-approvals/overtime-approvals.types'
 import { useMyOvertimeApprovals } from '@/features/overtime-approvals/use-overtime-approvals'
@@ -15,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { type AttendanceSlot, type AttendanceToday, type WorkSchedule } from './attendance.types'
 import { AttendanceStatus } from './AttendanceStatus'
 import { CameraCapture } from './CameraCapture'
+import { scheduleOnDay } from './saturday-hours'
 import { useAttendanceToday, usePhotoCheck, usePunch, useRegisterOfficeWifi, useUnregisterOfficeWifi } from './use-attendance'
 import { geoVerdict, useGeolocation, type GeoVerdict } from './use-geolocation'
 
@@ -88,6 +91,11 @@ export function ClockCard({ className }: { className?: string }) {
   /** Check-out tăng ca: nhân sự tích xác nhận giờ tăng ca chính xác, chịu trách nhiệm nếu sai. */
   const [overtimeConfirmed, setOvertimeConfirmed] = useState(false)
 
+  // Thông báo quan trọng chưa bấm Đã nhận: BE từ chối chấm công (403) tới khi nhận hết.
+  const announcements = useMyAnnouncements()
+  const unreadAnnouncements = announcements.data?.filter((a) => !a.acknowledgedAt) ?? []
+  const mustRead = unreadAnnouncements.length > 0
+
   const record = data?.record ?? null
   const nextSlot = data?.nextSlot ?? null
   const nextSlotOpensAt = data?.nextSlotOpensAt ?? null
@@ -156,7 +164,7 @@ export function ClockCard({ className }: { className?: string }) {
   const approvals = useMyOvertimeApprovals(mode === 'overtime' && !!overtime?.outAt)
   const todayApproval = record ? approvals.data?.find((a) => a.attendanceId === record.id) : undefined
   const submit = () => {
-    if (!photo || !photoOk || !punchSlot || !locationOk || !wifiOk || (faceRequired && !faceApproved)) return
+    if (mustRead || !photo || !photoOk || !punchSlot || !locationOk || !wifiOk || (faceRequired && !faceApproved)) return
     if (needsOvertimeConfirm && !overtimeConfirmed) return
     punch.mutate(
       {
@@ -173,16 +181,23 @@ export function ClockCard({ className }: { className?: string }) {
           photoCheck.reset()
           setOvertimeConfirmed(false)
         },
+        // Thông báo vừa được gửi lúc đang chấm thì hiện ngay để xem và bấm Đã nhận.
+        onError: () => void announcements.refetch(),
       },
     )
   }
 
-  const target = data && mode === 'shift' && pickedSlot ? slotTime(data.schedule, pickedSlot) : null
+  /** Giờ ca của hôm nay: thứ 7 và Chủ nhật làm bù cho thứ 7 thì ca chiều hết lúc giờ về thứ 7. */
+  const daySchedule = data ? scheduleOnDay(data.schedule, !!data.saturdayHours) : null
+  /** Livestream: giờ tính công trễ 15 phút so với giờ ca, riêng giờ về thứ 7 là đúng giờ đó. */
+  const countedAfternoonEnd = daySchedule && (daySchedule === data?.schedule ? addMinutes(daySchedule.afternoonEnd, 15) : daySchedule.afternoonEnd)
+  const target = daySchedule && mode === 'shift' && pickedSlot ? slotTime(daySchedule, pickedSlot) : null
   const lateNow = target && pickedSlot && isInSlot(pickedSlot) ? Math.max(0, nowMinutes - toMinutes(target)) : 0
   const finished = mode === 'overtime' ? !overtimeSlot : pickOpen ? afternoonDone && eveningDone : !nextSlot
   const blocked =
     isPending ||
     busy ||
+    mustRead ||
     !photoOk ||
     !punchSlot ||
     !locationOk ||
@@ -225,7 +240,7 @@ export function ClockCard({ className }: { className?: string }) {
             )}
           </div>
         </div>
-        {showShiftPick && mode === 'shift' && data && (
+        {showShiftPick && mode === 'shift' && data && daySchedule && (
           <div className="grid grid-cols-3 gap-2">
             <ShiftPick
               active={!pickOpen}
@@ -245,8 +260,8 @@ export function ClockCard({ className }: { className?: string }) {
               done={afternoonDone}
               title="Ca chiều"
               lines={[
-                ...(canPickShift ? [`Giờ tính công: ${addMinutes(data.schedule.afternoonStart, 15)}–${addMinutes(data.schedule.afternoonEnd, 15)}`] : []),
-                `Giờ làm việc: ${data.schedule.afternoonStart}–${data.schedule.afternoonEnd}`,
+                ...(canPickShift ? [`Giờ tính công: ${addMinutes(daySchedule.afternoonStart, 15)}–${countedAfternoonEnd}`] : []),
+                `Giờ làm việc: ${daySchedule.afternoonStart}–${daySchedule.afternoonEnd}`,
               ]}
               onClick={() => setPickedShift('afternoon')}
             />
@@ -322,7 +337,8 @@ export function ClockCard({ className }: { className?: string }) {
         </div>
         )}
 
-        <div className="order-2">
+        <div className="order-2 space-y-3">
+        <PunchBlockedNotice unread={unreadAnnouncements} />
         {data && mode === 'shift' && !pickedSlot && !finished && pickOpen ? (
           <div className="rounded-xl border bg-muted/40 p-4 text-sm">
             Đã chấm xong ca {pickedShift === 'afternoon' ? 'chiều' : 'tối'}. Chuyển sang ca {pickedShift === 'afternoon' ? 'tối' : 'chiều'} để chấm tiếp.
@@ -429,7 +445,9 @@ export function ClockCard({ className }: { className?: string }) {
               onClick={submit}
               disabled={blocked}
               title={
-                needsOvertimeConfirm && !overtimeConfirmed
+                mustRead
+                  ? 'Cần nhận hết thông báo quan trọng trước khi chấm công'
+                  : needsOvertimeConfirm && !overtimeConfirmed
                   ? 'Tích xác nhận giờ tăng ca trước khi check-out'
                   : faceRequired && !faceApproved
                   ? 'Cần đăng ký khuôn mặt và được duyệt'
@@ -458,9 +476,11 @@ export function ClockCard({ className }: { className?: string }) {
             </Button>
             </div>
             </div>
-            {(!photoOk || !locationOk || !wifiOk || (faceRequired && !faceApproved) || (needsOvertimeConfirm && !overtimeConfirmed)) && (
+            {(mustRead || !photoOk || !locationOk || !wifiOk || (faceRequired && !faceApproved) || (needsOvertimeConfirm && !overtimeConfirmed)) && (
               <p className="text-center text-xs text-zinc-500">
-                {needsOvertimeConfirm && !overtimeConfirmed && photoOk && locationOk && wifiOk && !(faceRequired && !faceApproved)
+                {mustRead
+                  ? 'Nhận hết thông báo quan trọng mới chấm công được'
+                  : needsOvertimeConfirm && !overtimeConfirmed && photoOk && locationOk && wifiOk && !(faceRequired && !faceApproved)
                   ? 'Tích ô xác nhận giờ tăng ca mới check-out được'
                   : faceRequired && !faceApproved
                   ? 'Cần khuôn mặt đã duyệt mới chấm công được'

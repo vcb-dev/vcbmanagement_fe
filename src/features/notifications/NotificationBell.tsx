@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, FilePen, Loader2, UserRound } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, FilePen, Loader2, Megaphone, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -12,6 +12,14 @@ import {
   useAcknowledgeNotices,
   usePendingNotices,
 } from '@/features/absence-alerts/use-pending-notices'
+import { announcementPreview } from '@/features/announcements/announcement-format'
+import { AnnouncementDialog } from '@/features/announcements/AnnouncementDialog'
+import type { MyAnnouncement } from '@/features/announcements/announcements.types'
+import {
+  ANNOUNCEMENT_ACK_KEY,
+  MY_ANNOUNCEMENTS_KEY,
+  useMyAnnouncements,
+} from '@/features/announcements/use-announcements'
 import { useMe } from '@/features/auth/use-auth'
 import type { LeaveNotifications } from '@/features/leave-requests/leave-requests.types'
 import {
@@ -42,8 +50,13 @@ const ACK_PARAM = 'ack'
 type AckScope = 'punch' | 'absence' | 'all'
 const readAckScope = (value: string | null): AckScope | null =>
   value === 'punch' || value === 'absence' || value === 'all' ? value : null
+/**
+ * Chạm vào thông báo đẩy của một thông báo quan trọng (BE: announcementNotice): mở toàn bộ nội dung. Khác nhắc chấm công, không
+ * tự gửi Đã nhận: người dùng phải kéo đọc hết rồi tự bấm (AnnouncementDialog).
+ */
+const ANNOUNCEMENT_PARAM = 'announcement'
 /** Thao tác của chính chuông: không cần tự làm mới thêm lần nữa sau đó. */
-const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], 'leave-results-seen', 'overtime-results-seen'])
+const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], ANNOUNCEMENT_ACK_KEY[0], 'leave-results-seen', 'overtime-results-seen'])
 
 /** "chưa check-in ca sáng" khi còn chấm bù được, "không check-out ca tối" khi đã hết giờ (giống nội dung thông báo đẩy). */
 function missedText(i: { kind: MissedKind; shift: AlertShift; open: boolean }) {
@@ -61,6 +74,7 @@ type OvertimeResult = OvertimeNotifications['decided'][number]
 
 /**
  * Chuông thông báo ở góc trên, mọi vai trò. Số trên chuông là mọi việc đang chờ người dùng:
+ * - Thông báo quan trọng của admin: phải mở, đọc hết và bấm Đã nhận từng cái mới chấm công được. Nhận rồi vẫn lưu ở cuối chuông.
  * - Chấm công của bạn: chưa check-in / quên check-out (nhắc lại mỗi 5 phút tới khi bấm Đã nhận).
  * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, hoặc đơn đã duyệt vừa bị sửa, chưa bấm Đã xem.
  * - Đơn chờ bạn duyệt: hết khi duyệt hoặc từ chối đơn (người duyệt; thay huy hiệu cũ trên menu).
@@ -78,7 +92,10 @@ export function NotificationBell({ className }: { className?: string }) {
   const seen = useMarkLeaveResultsSeen()
   const { data: overtime } = useOvertimeNotifications()
   const overtimeSeen = useMarkOvertimeResultsSeen()
+  const { data: announcements } = useMyAnnouncements()
   const [params, setParams] = useSearchParams()
+  const [viewing, setViewing] = useState(() => params.get(ANNOUNCEMENT_PARAM))
+  const pushedAnnouncement = useRef(params.get(ANNOUNCEMENT_PARAM))
   // Mở app từ thông báo đẩy (service worker tải lại trang với ?notifications=1): bật sẵn khung chuông thông báo.
   const [open, setOpen] = useState(() => params.has(OPEN_PARAM))
   // Chạm vào thông báo đẩy: chờ tải xong việc đang chờ thì tự gửi Đã nhận.
@@ -89,10 +106,11 @@ export function NotificationBell({ className }: { className?: string }) {
   const autoAcking = useRef(new Set<string>())
 
   useEffect(() => {
-    if (!params.has(OPEN_PARAM) && !params.has(ACK_PARAM)) return
+    if (![OPEN_PARAM, ACK_PARAM, ANNOUNCEMENT_PARAM].some((p) => params.has(p))) return
     const next = new URLSearchParams(params)
     next.delete(OPEN_PARAM)
     next.delete(ACK_PARAM)
+    next.delete(ANNOUNCEMENT_PARAM)
     setParams(next, { replace: true })
   }, [params, setParams])
 
@@ -101,6 +119,7 @@ export function NotificationBell({ className }: { className?: string }) {
       void queryClient.invalidateQueries({ queryKey: PENDING_NOTICES_KEY })
       void queryClient.invalidateQueries({ queryKey: LEAVE_NOTIFICATIONS_KEY })
       void queryClient.invalidateQueries({ queryKey: OVERTIME_NOTIFICATIONS_KEY })
+      void queryClient.invalidateQueries({ queryKey: MY_ANNOUNCEMENTS_KEY })
     }
     const onMessage = (event: MessageEvent) => {
       if ((event.data as { type?: unknown } | null)?.type === 'vcb-notice') refresh()
@@ -138,6 +157,17 @@ export function NotificationBell({ className }: { className?: string }) {
     )
   }, [punch, ackMutate])
 
+  useEffect(() => {
+    const id = pushedAnnouncement.current
+    if (!id || !announcements) return
+    pushedAnnouncement.current = null
+    if (announcements.some((a) => a.id === id)) return
+    setViewing(null)
+    toast.info('Thông báo này đã được thu hồi')
+  }, [announcements])
+
+  const unreadAnnouncements = announcements?.filter((a) => !a.acknowledgedAt) ?? []
+  const readAnnouncements = announcements?.filter((a) => a.acknowledgedAt) ?? []
   const reminders = punch?.reminders ?? []
   const alerts = punch?.alerts ?? []
   const ackedReminders = justAcked.reminders.filter((r) => !reminders.some((p) => p.id === r.id))
@@ -149,13 +179,15 @@ export function NotificationBell({ className }: { className?: string }) {
   const otReviews = overtime?.toReview.items ?? []
   const otReviewTotal = overtime?.toReview.total ?? 0
   const ackable = reminders.length + alerts.length + results.length + otResults.length
-  const count = ackable + reviewTotal + otReviewTotal
+  const count = unreadAnnouncements.length + ackable + reviewTotal + otReviewTotal
   const busyIds = new Set([
     ...(ack.isPending ? [...(ack.variables?.reminderIds ?? []), ...(ack.variables?.alertIds ?? [])] : []),
     ...(seen.isPending ? (seen.variables ?? results.map((r) => r.id)) : []),
     ...(overtimeSeen.isPending ? (overtimeSeen.variables ?? otResults.map((r) => r.id)) : []),
   ])
   const toasted = useRef(new Set<string>())
+  // Đang mở chuông hoặc đang đọc thông báo thì toast che mất nội dung; ở màn chấm công đã có khung nhắc xem thông báo.
+  const quietAnnouncements = open || !!viewing || pathname === '/attendance'
   useEffect(() => {
     const live = new Set<string>()
     const once = (id: string, emit: () => void) => {
@@ -163,6 +195,24 @@ export function NotificationBell({ className }: { className?: string }) {
       if (toasted.current.has(id) || autoAcking.current.has(id.slice(id.indexOf(':') + 1))) return
       toasted.current.add(id)
       emit()
+    }
+    for (const a of announcements ?? []) {
+      if (a.acknowledgedAt) continue
+      const toastId = `announcement:${a.id}`
+      if (quietAnnouncements) {
+        live.add(toastId)
+        toasted.current.add(toastId)
+        toast.dismiss(toastId)
+        continue
+      }
+      once(toastId, () =>
+        toast.warning(a.title, {
+          id: toastId,
+          description: 'Thông báo quan trọng, cần nhận trước khi chấm công',
+          duration: 8000,
+          action: { label: 'Xem', onClick: () => setViewing(a.id) },
+        }),
+      )
     }
     for (const r of punch?.reminders ?? []) {
       once(`reminder:${r.id}`, () =>
@@ -273,7 +323,7 @@ export function NotificationBell({ className }: { className?: string }) {
         toast.dismiss(id)
       }
     }
-  }, [punch, leave, overtime, pathname, navigate, ack, seen, overtimeSeen])
+  }, [announcements, quietAnnouncements, punch, leave, overtime, pathname, navigate, ack, seen, overtimeSeen])
 
   const onError = (err: unknown) => toast.error(getApiErrorMessage(err))
   const acknowledge = (input: { reminderIds?: string[]; alertIds?: string[] }) => ack.mutate(input, { onError })
@@ -284,9 +334,14 @@ export function NotificationBell({ className }: { className?: string }) {
     setOpen(next)
     if (!next) setJustAcked(NO_ACKED)
   }
-  const shown = count + ackedReminders.length + ackedAlerts.length
+  const shown = count + ackedReminders.length + ackedAlerts.length + readAnnouncements.length
+  const view = (id: string) => {
+    close()
+    setViewing(id)
+  }
 
   return (
+    <>
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -337,6 +392,13 @@ export function NotificationBell({ className }: { className?: string }) {
             </div>
           ) : (
             <>
+              {unreadAnnouncements.length > 0 && (
+                <Section title="Thông báo quan trọng" hint="Xem và bấm Đã nhận từng thông báo mới chấm công được.">
+                  {unreadAnnouncements.map((a) => (
+                    <AnnouncementRow key={a.id} item={a} onView={() => view(a.id)} />
+                  ))}
+                </Section>
+              )}
               {reminders.length + ackedReminders.length > 0 && (
                 <Section title="Chấm công của bạn" hint="Nhắc lại mỗi 5 phút tới khi bạn chấm công hoặc bấm Đã nhận.">
                   {reminders.map((r) => (
@@ -399,11 +461,20 @@ export function NotificationBell({ className }: { className?: string }) {
                   ))}
                 </Section>
               )}
+              {readAnnouncements.length > 0 && (
+                <Section title="Thông báo đã nhận">
+                  {readAnnouncements.map((a) => (
+                    <AnnouncementRow key={a.id} item={a} onView={() => view(a.id)} />
+                  ))}
+                </Section>
+              )}
             </>
           )}
         </div>
       </PopoverContent>
     </Popover>
+    <AnnouncementDialog id={viewing} onChange={setViewing} />
+    </>
   )
 }
 
@@ -416,6 +487,32 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       </div>
       <ul className="divide-y">{children}</ul>
     </section>
+  )
+}
+
+/** Thông báo của admin: chưa nhận thì nút Xem để mở và bấm Đã nhận; nhận rồi thì xem lại được. */
+function AnnouncementRow({ item, onView }: { item: MyAnnouncement; onView: () => void }) {
+  const unread = !item.acknowledgedAt
+  return (
+    <Row
+      tone={unread ? 'warning' : 'info'}
+      icon={<Megaphone className="size-4" />}
+      title={<span className={cn('break-words', unread && 'font-medium')}>{item.title}</span>}
+      meta={`${item.sender ? `${item.sender} · ` : ''}${formatDateTime(item.createdAt)}${item.editedAt ? ' · đã sửa' : ''}`}
+      extra={<p className="line-clamp-2 text-xs break-words">{announcementPreview(item.content)}</p>}
+      action={
+        <Button
+          type="button"
+          variant={unread ? 'default' : 'ghost'}
+          size="sm"
+          className="shrink-0 pointer-coarse:h-11"
+          aria-label={`${unread ? 'Xem' : 'Xem lại'}: ${item.title}`}
+          onClick={onView}
+        >
+          {unread ? 'Xem' : 'Xem lại'}
+        </Button>
+      }
+    />
   )
 }
 

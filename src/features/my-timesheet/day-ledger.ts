@@ -1,4 +1,5 @@
 import type { WorkSchedule } from '@/features/attendance/attendance.types'
+import { endsLikeSaturday, isSaturday } from '@/features/attendance/saturday-hours'
 import type { PartTimeDayView, PartTimeShiftView, WorkShift } from '@/features/part-time/part-time.types'
 import { daysOfMonth, isShiftMissing, isWholeDayWithoutLunch } from './day-status'
 import type { DayRecord, DayShift, LeaveDay, LeavePart, OffsiteDay, OvertimeDay } from './my-timesheet.types'
@@ -220,21 +221,28 @@ function fullTimeShift(
   }
 }
 
+/** Livestream: số phút tối thiểu để một ca được 1 công, và giờ tính công trễ hơn giờ ca bao nhiêu phút (như BE). */
+const LIVE_SHIFT_MINUTES = 240
+const LIVE_COUNT_OFFSET = 15
+
 /**
  * Công máy của một ngày, cùng cách tính với BE: ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công,
  * tối đa 1,5 công / ngày. Quên một mốc vẫn được tính công, chỉ ghi nhận là thiếu chấm.
+ * Livestream: mỗi ca đủ 4 tiếng được 1 công. `saturday`: ngày theo giờ về thứ 7 (thứ 7, hoặc Chủ nhật làm bù cho thứ 7) thì
+ * ca bị cắt ngắn (ca chiều) chỉ cần làm tới giờ về; ca hết trước đó hoặc bắt đầu sau đó vẫn là 4 tiếng.
  */
-export function machineWorkdays(record: DayRecord, schedule?: { canPickShift?: boolean; saturdayEnd?: string | null; morningStart: string; afternoonStart: string; evening?: { start: string } | null }): number {
+export function machineWorkdays(
+  record: DayRecord,
+  schedule?: { canPickShift?: boolean; saturdayEnd?: string | null; morningStart: string; afternoonStart: string; evening?: { start: string } | null },
+  saturday = isSaturday(record.workDate),
+): number {
   if (schedule?.canPickShift) {
-    const isSaturday = new Date(record.workDate + 'T00:00:00Z').getUTCDay() === 6
-    const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
     const shiftThreshold = (shiftStart: string | undefined) => {
-      if (!isSaturday || !schedule.saturdayEnd || !shiftStart) return 240
-      const satEnd = toMin(schedule.saturdayEnd)
-      const start = toMin(shiftStart) + 15
-      return start >= satEnd ? 240 : Math.max(0, satEnd - start)
+      if (!saturday || !schedule.saturdayEnd || !shiftStart) return LIVE_SHIFT_MINUTES
+      const untilEnd = hhmm(schedule.saturdayEnd) - (hhmm(shiftStart) + LIVE_COUNT_OFFSET)
+      return untilEnd > 0 ? Math.min(LIVE_SHIFT_MINUTES, untilEnd) : LIVE_SHIFT_MINUTES
     }
-    const shiftOk = (s: DayShift | null | undefined, threshold = 240) =>
+    const shiftOk = (s: DayShift | null | undefined, threshold: number) =>
       s?.workedMinutes != null && s.workedMinutes >= threshold ? 1 : 0
     return shiftOk(record.morning, shiftThreshold(schedule.morningStart))
       + shiftOk(record.afternoon, shiftThreshold(schedule.afternoonStart))
@@ -354,6 +362,7 @@ export function withoutLeave(record: DayRecord, part: LeavePart): DayRecord {
  * `calendar`: ngày nghỉ theo lịch ngày nghỉ của tháng; ngày nghỉ không chấm công thì không tính là thiếu công.
  * `offsiteDays`: ngày có đơn làm việc ngoài văn phòng đã duyệt và giờ bắt đầu ("HH:mm").
  * `leaveDays`: ngày nghỉ phép có trừ phép năm theo đơn đã duyệt; ca nghỉ phép không tính công máy dù có chấm.
+ * `makeups`: Chủ nhật làm bù; bù cho thứ 7 thì tính công theo giờ về thứ 7.
  */
 export function fullTimeLedger(
   dates: string[],
@@ -365,6 +374,7 @@ export function fullTimeLedger(
   offsiteDays: readonly OffsiteDay[] = [],
   holdOpen = false,
   leaveDays: readonly LeaveDay[] = [],
+  makeups: readonly { date: string; makeupFor: string }[] = [],
 ): LedgerDay[] {
   const offsiteOf = new Map(offsiteDays.map((d) => [d.date, d]))
   const leaveOf = new Map(leaveDays.map((d) => [d.date, d.part]))
@@ -425,7 +435,7 @@ export function fullTimeLedger(
       workedMinutes: record?.workedMinutes ?? null,
       workdays:
         counted || covered
-          ? Math.min(1.5, (counted ? machineWorkdays(counted, schedule) : 0) + covered * 0.5)
+          ? Math.min(1.5, (counted ? machineWorkdays(counted, schedule, endsLikeSaturday(date, makeups)) : 0) + covered * 0.5)
           : !isToday && !dayOff
             ? 0
             : null,

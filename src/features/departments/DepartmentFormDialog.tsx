@@ -133,7 +133,7 @@ export function DepartmentFormDialog({ department, onClose }: { department: Depa
                 />
               </Field>
               <p className="text-xs text-muted-foreground">
-                Để trống nếu thứ 7 làm giờ bình thường.
+                Chủ nhật làm bù cho thứ 7 cũng về theo giờ này. Để trống nếu thứ 7 làm giờ bình thường.
               </p>
             </div>
           </FieldGroup>
