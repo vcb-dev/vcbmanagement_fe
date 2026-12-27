@@ -4,8 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { AnnouncementAttachments } from './AnnouncementAttachments'
-import { AnnouncementText } from './AnnouncementText'
+import { AnnouncementBody } from './AnnouncementAttachments'
 import { useAcknowledgeAnnouncement, useMyAnnouncements } from './use-announcements'
 
 /** Còn cách cuối chừng này px thì coi như đã kéo hết: lúc đó chữ đã hiện hết và nút Đã nhận ở cuối đã nằm trong màn hình. */
@@ -47,8 +46,7 @@ export function AnnouncementDialog({ id, onChange }: { id: string | null; onChan
             </DialogDescription>
           </DialogHeader>
           <ReadArea key={version} hint={!item.acknowledgedAt && !readAll} onMeasure={onMeasure}>
-            <AnnouncementText text={item.content} />
-            <AnnouncementAttachments announcementId={item.id} items={item.attachments} />
+            <AnnouncementBody item={item} />
             <div className="mt-5 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-muted-foreground max-sm:text-center">
                 {item.acknowledgedAt

@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { apiClient, getApiErrorMessage } from '@/lib/api-client'
+import { mediaKeys } from './announcement-format'
 import type { AnnouncementAttachment } from './announcements.types'
 import { checkFile, MAX_FILES, type FileKind } from './attachments'
 
@@ -103,14 +104,23 @@ export interface UploadItem {
   file: File | null
   /** Có = đã nằm trên máy chủ, gửi kèm thông báo được. */
   attachment: AnnouncementAttachment | null
+  /** Đưa thẳng vào nội dung: xoá khỏi nội dung là bỏ hẳn (hoàn tác thì có lại), không rơi xuống danh sách đính kèm. */
+  inline: boolean
 }
 
-const fromExisting = (a: AnnouncementAttachment): UploadItem[] =>
-  a.kind === 'link' ? [] : [{ key: a.id, kind: a.kind, name: a.name, size: a.sizeBytes ?? 0, progress: 1, error: null, file: null, attachment: a }]
+const fromExisting = (a: AnnouncementAttachment, inline: boolean): UploadItem[] =>
+  a.kind === 'link'
+    ? []
+    : [{ key: a.id, kind: a.kind, name: a.name, size: a.sizeBytes ?? 0, progress: 1, error: null, file: null, attachment: a, inline }]
 
-/** Các file đính kèm của form thông báo: chọn file nào tải lên ngay file đó, lúc bấm gửi chỉ còn gửi mã file. */
-export function useAttachmentUploads(initial: AnnouncementAttachment[] = []) {
-  const [items, setItems] = useState<UploadItem[]>(() => initial.flatMap(fromExisting))
+/**
+ * Các file đính kèm của form thông báo: chọn file nào tải lên ngay file đó, lúc bấm gửi chỉ còn gửi mã file. `content` là nội dung
+ * đang soạn, để biết ảnh / video nào đang nằm trong nội dung.
+ */
+export function useAttachmentUploads(initial: AnnouncementAttachment[] = [], content = '') {
+  const placed = mediaKeys(content)
+  const [items, setItems] = useState<UploadItem[]>(() => initial.flatMap((a) => fromExisting(a, placed.has(a.id))))
+  const active = items.filter((i) => !i.inline || placed.has(i.key))
   const [error, setError] = useState<string | null>(null)
   const running = useRef(new Map<string, AbortController>())
   useEffect(() => {
@@ -136,25 +146,45 @@ export function useAttachmentUploads(initial: AnnouncementAttachment[] = []) {
   }
 
   return {
+    /** Mọi file từng chọn, kể cả file vừa bị xoá khỏi nội dung (còn hoàn tác được). */
     items,
+    /** File nằm ở danh sách đính kèm cuối thông báo. */
+    listed: active.filter((i) => !placed.has(i.key)),
+    full: active.length >= MAX_FILES,
     /** Lỗi của lần thêm file gần nhất (sai loại, quá lớn, quá số lượng). */
     error,
-    uploading: items.some((i) => !i.attachment && !i.error),
-    failed: items.some((i) => i.error),
-    ids: items.flatMap((i) => i.attachment?.id ?? []),
-    add(files: File[]) {
-      if (!files.length) return
+    uploading: active.some((i) => !i.attachment && !i.error),
+    failed: active.some((i) => i.error),
+    /** Các file sẽ gửi, theo thứ tự, để so xem đã sửa gì chưa. */
+    keys: active.map((i) => i.key),
+    ids: active.flatMap((i) => i.attachment?.id ?? []),
+    idOf: (key: string) => active.find((i) => i.key === key)?.attachment?.id ?? null,
+    /** `toContent`: ảnh / video đưa vào nội dung, trả về mã của chúng để bên gọi đặt chỗ; file loại khác vẫn vào danh sách. */
+    add(files: File[], toContent = false): string[] {
+      if (!files.length) return []
       const checked = files.map((file) => ({ file, result: checkFile(file) }))
       const valid = checked.flatMap(({ file, result }) => ('kind' in result ? [{ file, kind: result.kind }] : []))
-      const room = MAX_FILES - items.length
+      const room = MAX_FILES - active.length
       const bad = checked.flatMap(({ result }) => ('error' in result ? [result.error] : []))
       setError(bad[0] ?? (valid.length > room ? `Đính kèm tối đa ${MAX_FILES} file` : null))
-      const added = valid.slice(0, Math.max(0, room)).map(({ file, kind }) => ({ key: newId(), kind, file }))
+      const added = valid.slice(0, Math.max(0, room)).map(({ file, kind }) => ({ key: newId(), kind, file, inline: toContent && kind !== 'file' }))
       setItems((old) => [
         ...old,
         ...added.map((a) => ({ ...a, name: a.file.name, size: a.file.size, progress: 0, error: null, attachment: null })),
       ])
       for (const a of added) void start(a.key, a.file, a.kind)
+      return added.filter((a) => a.inline).map((a) => a.key)
+    },
+    /** Đổi thứ tự: đưa `key` tới chỗ của `target`. */
+    move(key: string, target: string) {
+      setItems((old) => {
+        const from = old.findIndex((i) => i.key === key)
+        const to = old.findIndex((i) => i.key === target)
+        if (from < 0 || to < 0 || from === to) return old
+        const next = old.filter((i) => i.key !== key)
+        next.splice(to, 0, old[from])
+        return next
+      })
     },
     remove(key: string) {
       running.current.get(key)?.abort()

@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { ITALIC_TEXT, parseAnnouncement, type Run } from './announcement-format'
 
@@ -6,12 +6,17 @@ const URL_PATTERN = /(https?:\/\/[^\s]+)/g
 /** Dấu câu ngay sau link không thuộc link: "xem https://vcb.vn." */
 const TRAILING = /[.,;:!?)\]]+$/
 
-/** Nội dung thông báo: giữ xuống dòng và định dạng admin soạn (announcement-format.ts), link bấm được. */
-export function AnnouncementText({ text }: { text: string }) {
+/**
+ * Nội dung thông báo: giữ xuống dòng và định dạng admin soạn (announcement-format.ts), link bấm được. `renderMedia`: vẽ ảnh / video
+ * đặt giữa nội dung, xem AnnouncementBody.
+ */
+export function AnnouncementText({ text, renderMedia }: { text: string; renderMedia: (id: string) => ReactNode }) {
   return (
     <div className={cn('text-sm leading-6 break-words whitespace-pre-wrap', ITALIC_TEXT)}>
       {parseAnnouncement(text).map((b, i) =>
-        b.type === 'paragraph' ? (
+        b.type === 'media' ? (
+          <Fragment key={i}>{renderMedia(b.key)}</Fragment>
+        ) : b.type === 'paragraph' ? (
           <p key={i}>{b.runs.length ? <Runs runs={b.runs} /> : <br />}</p>
         ) : (
           <div key={i} className={cn('relative', b.number === null ? 'pl-5' : 'pl-6')} style={{ marginLeft: `${b.depth * 1.25}rem` }}>

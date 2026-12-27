@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/react'
 /**
  * Định dạng của nội dung thông báo. Lưu trong cột `content` dưới dạng chữ thuần với vài ký hiệu, mỗi đoạn một dòng:
  * `**đậm**`, `*nghiêng*`, `__gạch chân__`, `- gạch đầu dòng`, `1. đánh số`, thụt 2 dấu cách cho mỗi cấp con. Ký tự `*`, `_`, `\` gõ
- * thật thì có `\` đứng trước. Không lưu HTML, và chỉ vẽ ra bằng React, nên nội dung không chèn được mã.
+ * thật thì có `\` đứng trước. Ảnh / video đặt giữa nội dung là một dòng riêng `[[media:<id file đính kèm>]]`. Không lưu HTML, và chỉ vẽ ra bằng React, nên nội dung không chèn được mã.
  * BE bỏ các ký hiệu này khi làm thông báo đẩy (announcement-notice.ts), đổi ký hiệu ở đây thì đổi cả bên đó.
  */
 
@@ -18,9 +18,28 @@ export type Block =
   | { type: 'paragraph'; runs: Run[] }
   /** `number` null = gạch đầu dòng. `lines`: dòng đầu, rồi các dòng xuống hàng trong cùng mục (Shift + Enter). */
   | { type: 'item'; number: number | null; depth: number; lines: Run[][] }
+  /** Ảnh / video đính kèm hiện ngay tại đây. Lúc đang soạn, `key` là mã tạm của file (use-attachment-uploads.ts). */
+  | { type: 'media'; key: string }
 
 const ITEM = /^( *)(?:-|(\d{1,3})\.) +(\S.*)$/
 const CONTINUATION = /^ {2,}(\S.*)$/
+const MEDIA = /^\[\[media:([0-9a-f-]{36})\]\]$/
+
+/** Mã các ảnh / video nằm giữa nội dung. */
+export const mediaKeys = (text: string): Set<string> => new Set(parseAnnouncement(text).flatMap((b) => (b.type === 'media' ? b.key : [])))
+
+/** Đổi mã ảnh / video trong nội dung, `null` = bỏ dòng đó. */
+export const replaceMediaKeys = (text: string, idOf: (key: string) => string | null): string =>
+  text
+    .split('\n')
+    .flatMap((line) => {
+      const key = line.match(MEDIA)?.[1]
+      if (!key) return line
+      const id = idOf(key)
+      return id ? `[[media:${id}]]` : []
+    })
+    .join('\n')
+    .trim()
 
 /**
  * App chỉ nạp Roboto đứng và tắt tự làm nghiêng (index.css), nên nơi hiện nội dung thông báo phải bật lại thì chữ nghiêng mới
@@ -68,6 +87,11 @@ function parseRuns(line: string): Run[] {
 export function parseAnnouncement(text: string): Block[] {
   const blocks: Block[] = []
   for (const line of text.split(/\r?\n/)) {
+    const media = line.match(MEDIA)
+    if (media) {
+      blocks.push({ type: 'media', key: media[1] })
+      continue
+    }
     const prev = blocks.at(-1)
     const above = prev?.type === 'item' ? prev : null
     const item = line.match(ITEM)
@@ -86,10 +110,12 @@ export function parseAnnouncement(text: string): Block[] {
 /** Chữ thuần để xem trước ở chuông: bỏ ký hiệu, giữ gạch đầu dòng và số. */
 export function announcementPreview(text: string): string {
   const plain = (runs: Run[]) => runs.map((r) => r.text).join('')
-  return parseAnnouncement(text)
-    .map((b) => (b.type === 'paragraph' ? plain(b.runs) : `${b.number === null ? '•' : `${b.number}.`} ${b.lines.map(plain).join(' ')}`))
-    .filter((line) => line.trim())
-    .join('\n')
+  const blocks = parseAnnouncement(text)
+  const lines = blocks.flatMap((b) => {
+    if (b.type === 'media') return []
+    return b.type === 'paragraph' ? plain(b.runs) : `${b.number === null ? '•' : `${b.number}.`} ${b.lines.map(plain).join(' ')}`
+  })
+  return lines.filter((line) => line.trim()).join('\n') || (blocks.some((b) => b.type === 'media') ? 'Mở để xem ảnh, video' : '')
 }
 
 // ─── Trình soạn (Tiptap) ─────────────────────────────────────────────────────
@@ -134,10 +160,12 @@ export function toEditorDoc(text: string): JSONContent {
     const b = blocks[at]
     if (b.type === 'item') content.push(...lists(0))
     else {
-      content.push(toParagraph([b.runs]))
+      content.push(b.type === 'media' ? { type: 'media', attrs: { key: b.key } } : toParagraph([b.runs]))
       at++
     }
   }
+  // Dòng trống dưới ảnh cuối để gõ tiếp, lúc lưu tự bỏ.
+  if (content.at(-1)?.type === 'media') content.push({ type: 'paragraph' })
   return { type: 'doc', content }
 }
 
@@ -205,6 +233,11 @@ export function fromEditorDoc(doc: JSONContent): string {
   // Đoạn thụt đầu dòng ngay sau một mục: bỏ phần thụt, để khi mở lại không bị hiểu là dòng nối của mục đó.
   let afterItem = false
   for (const node of doc.content ?? []) {
+    if (node.type === 'media') {
+      out.push(`[[media:${node.attrs?.key}]]`)
+      afterItem = false
+      continue
+    }
     if (node.type !== 'paragraph') {
       list(node, 0)
       afterItem = true

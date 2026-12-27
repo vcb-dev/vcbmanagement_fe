@@ -11,8 +11,15 @@ const TYPES: { kind: FileKind; ext: RegExp; maxMb: number }[] = [
   { kind: 'file', ext: /\.(pdf|docx?|xlsx?|pptx?)$/i, maxMb: 25 },
 ]
 /** Ảnh ghi theo mimetype để iPhone tự đổi ảnh HEIC sang JPEG lúc chọn. */
-export const FILE_ACCEPT =
-  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx'
+export const MEDIA_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm'
+export const FILE_ACCEPT = `${MEDIA_ACCEPT},.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx`
+
+export const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
+/** Đang kéo ảnh / video từ máy vào. Trình duyệt không cho biết loại trước khi thả thì coi như có. */
+export const hasMedia = (e: DragEvent) => {
+  const types = Array.from(e.dataTransfer?.items ?? []).map((i) => i.type)
+  return hasFiles(e) && (types.every((t) => !t) || types.some((t) => /^(image|video)\//.test(t)))
+}
 
 /** Loại file theo đuôi, hoặc câu báo lỗi. BE kiểm tra lại theo nội dung file. */
 export function checkFile(file: File): { kind: FileKind } | { error: string } {
@@ -54,6 +61,10 @@ export const isBadLink = (row: AttachmentLink) => filled(row) && !normalizeUrl(r
 export const toLinks = (rows: AttachmentLink[]): AttachmentLink[] =>
   rows.filter(filled).map((r) => ({ url: normalizeUrl(r.url) ?? r.url.trim(), name: r.name.trim() }))
 
+/** Ảnh chụp màn hình dán vào đều tên "image.png": đặt lại theo giờ dán cho dễ phân biệt. Chưa có đuôi file. */
+export const pastedName = (index: number) =>
+  `Ảnh dán ${new Date().toLocaleTimeString('vi-VN', { hour12: false }).replace(/:/g, '-')}${index ? `-${index + 1}` : ''}`
+
 /**
  * File trong clipboard, rỗng nếu đây là dán chữ. Excel, Word dán kèm cả ảnh chụp vùng chọn nên có chữ thì ưu tiên chữ; riêng file
  * copy từ Finder có kèm chữ là tên của chính nó.
@@ -62,10 +73,8 @@ export function pastedFiles(data: DataTransfer | null): File[] {
   const files = Array.from(data?.files ?? [])
   const text = data?.getData('text/plain').trim() ?? ''
   if (!files.length || (text && !text.split(/\r?\n/).every((line) => files.some((f) => line.endsWith(f.name))))) return []
-  // Ảnh chụp màn hình dán vào đều tên "image.png": đặt lại theo giờ dán cho dễ phân biệt.
-  const stamp = new Date().toLocaleTimeString('vi-VN', { hour12: false }).replace(/:/g, '-')
   return files.map((f, i) => {
     const generic = f.name.match(/^image(\.\w+)$/i)
-    return generic ? new File([f], `Ảnh dán ${stamp}${i ? `-${i + 1}` : ''}${generic[1]}`, { type: f.type }) : f
+    return generic ? new File([f], `${pastedName(i)}${generic[1]}`, { type: f.type }) : f
   })
 }

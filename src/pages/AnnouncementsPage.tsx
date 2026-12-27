@@ -10,9 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { announcementPreview } from '@/features/announcements/announcement-format'
-import { AnnouncementAttachments } from '@/features/announcements/AnnouncementAttachments'
+import { AnnouncementBody } from '@/features/announcements/AnnouncementAttachments'
 import { AnnouncementFormDialog } from '@/features/announcements/AnnouncementFormDialog'
-import { AnnouncementText } from '@/features/announcements/AnnouncementText'
 import type { SentAnnouncement } from '@/features/announcements/announcements.types'
 import { RecipientsDialog } from '@/features/announcements/RecipientsDialog'
 import { useRevokeAnnouncement, useSentAnnouncements } from '@/features/announcements/use-announcements'
@@ -195,8 +194,7 @@ function ContentDialog({ item, onClose }: { item: SentAnnouncement | null; onClo
             </DialogDescription>
           </DialogHeader>
           <div tabIndex={0} role="region" aria-label="Nội dung thông báo" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 outline-none">
-            <AnnouncementText text={item.content} />
-            <AnnouncementAttachments announcementId={item.id} items={item.attachments} />
+            <AnnouncementBody item={item} />
           </div>
         </DialogContent>
       )}

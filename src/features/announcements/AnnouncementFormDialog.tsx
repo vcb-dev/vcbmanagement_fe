@@ -8,8 +8,8 @@ import type { UserRole } from '@/features/auth/auth.types'
 import { useMe } from '@/features/auth/use-auth'
 import { ROLE_LABEL, ROLE_OPTIONS } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import { fromEditorDoc, toEditorDoc } from './announcement-format'
-import { AnnouncementEditor } from './AnnouncementEditor'
+import { fromEditorDoc, replaceMediaKeys, toEditorDoc } from './announcement-format'
+import { AnnouncementEditor, type EditorHandle } from './AnnouncementEditor'
 import { isBadLink, toLinks, type LinkRow } from './attachments'
 import { AttachmentsField } from './AttachmentsField'
 import { MAX_CONTENT_LENGTH, MAX_TITLE_LENGTH, type SentAnnouncement } from './announcements.types'
@@ -41,14 +41,15 @@ export function AnnouncementFormDialog({
   const [content, setContent] = useState(original)
   const [roles, setRoles] = useState<UserRole[]>(item?.roles ?? ROLE_OPTIONS)
   const [requireAck, setRequireAck] = useState(false)
-  const uploads = useAttachmentUploads(item?.attachments)
+  const uploads = useAttachmentUploads(item?.attachments, content)
+  const editorRef = useRef<EditorHandle>(null)
   const [originalLinks] = useState<LinkRow[]>(() =>
     (item?.attachments ?? [])
       .filter((a) => a.kind === 'link')
       .map((a, key) => ({ key, url: a.url ?? '', name: a.name === a.url ? '' : a.name })),
   )
   const [links, setLinks] = useState(originalLinks)
-  const [originalFiles] = useState(uploads.items.length)
+  const [originalFiles] = useState(uploads.keys.join())
   const titleRef = useRef<HTMLInputElement>(null)
 
   const all = roles.length === ROLE_OPTIONS.length
@@ -61,8 +62,7 @@ export function AnnouncementFormDialog({
     requireAck ||
     title.trim() !== item.title ||
     content !== original ||
-    uploads.items.length !== originalFiles ||
-    uploads.items.some((i) => i.file) ||
+    uploads.keys.join() !== originalFiles ||
     JSON.stringify(toLinks(links)) !== JSON.stringify(toLinks(originalLinks)) ||
     ROLE_OPTIONS.some((r) => roles.includes(r) !== item.roles.includes(r))
   const tooLong = content.length > MAX_CONTENT_LENGTH
@@ -98,7 +98,7 @@ export function AnnouncementFormDialog({
     if (!ready || saving) return
     const input = {
       title: title.trim(),
-      content: item && content === original ? item.content : content,
+      content: item && content === original ? item.content : replaceMediaKeys(content, uploads.idOf),
       roles,
       attachmentIds: uploads.ids,
       links: toLinks(links),
@@ -164,7 +164,15 @@ export function AnnouncementFormDialog({
               <FieldLabel id="announcement-content-label" onClick={() => document.getElementById('announcement-content')?.focus()}>
                 Nội dung
               </FieldLabel>
-              <AnnouncementEditor id="announcement-content" labelledBy="announcement-content-label" value={content} onChange={setContent} />
+              <AnnouncementEditor
+                ref={editorRef}
+                id="announcement-content"
+                labelledBy="announcement-content-label"
+                value={content}
+                onChange={setContent}
+                announcementId={item?.id}
+                uploads={uploads}
+              />
               {content.length > MAX_CONTENT_LENGTH * 0.9 && (
                 <p className={cn('text-xs tabular-nums', tooLong ? 'text-destructive' : 'text-muted-foreground')} aria-live="polite">
                   {content.length.toLocaleString('vi-VN')}/{MAX_CONTENT_LENGTH.toLocaleString('vi-VN')} ký tự
@@ -172,7 +180,7 @@ export function AnnouncementFormDialog({
                 </p>
               )}
             </Field>
-            <AttachmentsField announcementId={item?.id} uploads={uploads} links={links} onLinksChange={setLinks} />
+            <AttachmentsField announcementId={item?.id} uploads={uploads} editorRef={editorRef} links={links} onLinksChange={setLinks} />
           </div>
           <div className="space-y-4 md:border-l md:pl-6">
             <FieldSet className="gap-2">

@@ -1,38 +1,42 @@
-import { FileText, Film, Link2, Loader2, Paperclip, RotateCw, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FileText, Film, GripVertical, Link2, Loader2, Paperclip, RotateCw, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { fileSizeLabel } from '@/features/leave-requests/leave-request-format'
 import { cn } from '@/lib/utils'
 import { MAX_LINK_NAME_LENGTH } from './announcements.types'
-import { attachmentUrl, FILE_ACCEPT, isBadLink, MAX_FILES, MAX_LINKS, pastedFiles, type LinkRow } from './attachments'
+import type { EditorHandle } from './AnnouncementEditor'
+import { attachmentUrl, FILE_ACCEPT, hasFiles, isBadLink, MAX_FILES, MAX_LINKS, pastedFiles, type LinkRow } from './attachments'
+import { GRIP, scrollAtEdge, startPointerDrag } from './pointer-drag'
 import type { AttachmentUploads, UploadItem } from './use-attachment-uploads'
 
 const PASTE_KEY = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.userAgent) ? '⌘V' : 'Ctrl+V'
-const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
 
 /**
  * Phần đính kèm trong form thông báo: file (bấm chọn, kéo thả hoặc dán ở bất kỳ đâu trong form) và link. File tải lên ngay khi
- * chọn, có thanh tiến trình từng file.
+ * chọn, có thanh tiến trình từng file. Kéo từng file để đổi thứ tự, kéo ảnh / video vào ô nội dung để đặt giữa các đoạn.
  */
 export function AttachmentsField({
   announcementId,
   uploads,
+  editorRef,
   links,
   onLinksChange,
 }: {
   /** Có khi sửa thông báo, để xem lại ảnh đã gửi. */
   announcementId?: string
   uploads: AttachmentUploads
+  editorRef: RefObject<EditorHandle | null>
   links: LinkRow[]
   onLinksChange: (links: LinkRow[]) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const nextKey = useRef(links.length)
-  const { items, error } = uploads
-  const full = items.length >= MAX_FILES
+  const { listed, full, error } = uploads
+  /** File đang kéo và file đang nằm dưới con trỏ. */
+  const [moving, setMoving] = useState<{ key: string; over: string | null } | null>(null)
 
   // Listener gắn một lần khi form mở; gọi qua ref để luôn dùng danh sách file mới nhất.
   const group = useRef<HTMLDivElement>(null)
@@ -49,7 +53,8 @@ export function AttachmentsField({
     let depth = 0
     const onPaste = (e: ClipboardEvent) => {
       const files = pastedFiles(e.clipboardData)
-      if (!files.length) return
+      // Ô soạn đã nhận rồi thì thôi.
+      if (!files.length || e.defaultPrevented) return
       e.preventDefault()
       add.current(files)
     }
@@ -63,9 +68,10 @@ export function AttachmentsField({
     const onOver = (e: DragEvent) => hasFiles(e) && e.preventDefault()
     const onDrop = (e: DragEvent) => {
       if (!hasFiles(e)) return
-      e.preventDefault()
       depth = 0
       setDragging(false)
+      if (e.defaultPrevented) return
+      e.preventDefault()
       add.current(Array.from(e.dataTransfer!.files))
     }
     document.addEventListener('paste', onPaste)
@@ -82,23 +88,54 @@ export function AttachmentsField({
     }
   }, [])
 
+  // Dán hoặc thả vào ô nội dung mà file bị từ chối: cuộn tới câu báo lỗi, không thì tưởng là không có gì xảy ra.
+  useEffect(() => {
+    if (error) group.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
+
+  const startMove = (e: React.PointerEvent<HTMLElement>, item: UploadItem) => {
+    const editor = editorRef.current
+    let target: string | null = null
+    let inEditor = false
+    startPointerDrag(e, item.name, {
+      onMove: (x, y) => {
+        scrollAtEdge(document.getElementById('announcement-form'), y)
+        inEditor = item.kind !== 'file' && !!editor?.over(x, y)
+        target = inEditor ? null : (document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-file-key]')?.dataset.fileKey ?? null)
+        setMoving((old) => (old?.key === item.key && old.over === target ? old : { key: item.key, over: target }))
+      },
+      onEnd: (dropped) => {
+        setMoving(null)
+        if (dropped && inEditor) editor?.drop([item.key])
+        else editor?.leave()
+        if (dropped && target) uploads.move(item.key, target)
+      },
+    })
+  }
+
   const setLink = (key: number, change: Partial<LinkRow>) => onLinksChange(links.map((l) => (l.key === key ? { ...l, ...change } : l)))
 
   return (
     <div ref={group} role="group" aria-label="Đính kèm" className="scroll-my-4 space-y-2">
       <p className="text-sm font-medium">Đính kèm</p>
-      {items.length > 0 && (
+      {listed.length > 0 && (
         <ul className="grid gap-2 sm:grid-cols-2">
-          {items.map((item) => (
+          {listed.map((item) => (
             <FileItem
               key={item.key}
               item={item}
               announcementId={announcementId}
+              dragging={moving?.key === item.key}
+              target={moving?.over === item.key && moving.key !== item.key}
+              onPointerDown={(e) => startMove(e, item)}
               onRemove={() => uploads.remove(item.key)}
               onRetry={() => uploads.retry(item)}
             />
           ))}
         </ul>
+      )}
+      {listed.some((i) => i.kind !== 'file') && (
+        <p className="text-xs text-muted-foreground">Ảnh, video ở đây hiện cuối thông báo. Kéo vào ô nội dung để đặt giữa các đoạn.</p>
       )}
       {links.map((l, i) => (
         <LinkInputs
@@ -172,18 +209,38 @@ export function AttachmentsField({
 function FileItem({
   item,
   announcementId,
+  dragging,
+  target,
+  onPointerDown,
   onRemove,
   onRetry,
 }: {
   item: UploadItem
   announcementId?: string
+  dragging: boolean
+  /** Đang có file khác kéo tới chỗ này. */
+  target: boolean
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void
   onRemove: () => void
   onRetry: () => void
 }) {
   const percent = Math.round(item.progress * 100)
   const uploading = !item.attachment && !item.error
   return (
-    <li className={cn('flex min-w-0 items-center gap-2.5 rounded-lg border p-1.5', item.error && 'border-destructive/50')}>
+    <li
+      data-file-key={item.key}
+      onPointerDown={onPointerDown}
+      onDragStart={(e) => e.preventDefault()}
+      className={cn(
+        'flex min-w-0 cursor-grab items-center gap-2 rounded-lg border bg-background p-1.5 select-none',
+        item.error && 'border-destructive/50',
+        dragging && 'opacity-40',
+        target && 'border-primary ring-2 ring-primary/30',
+      )}
+    >
+      <span {...GRIP} aria-hidden className="-mr-1 flex h-10 w-4 shrink-0 touch-none items-center justify-center text-muted-foreground pointer-coarse:w-8">
+        <GripVertical className="size-4" />
+      </span>
       <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
         {item.kind === 'image' ? (
           <Thumb file={item.file} src={announcementId && attachmentUrl(announcementId, item.key)} />

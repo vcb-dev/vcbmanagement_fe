@@ -1,11 +1,36 @@
 import { Download, ExternalLink, FileSpreadsheet, FileText, Link2, Presentation } from 'lucide-react'
 import { useState, type ComponentType } from 'react'
 import { fileSizeLabel } from '@/features/leave-requests/leave-request-format'
+import { mediaKeys } from './announcement-format'
+import { AnnouncementText } from './AnnouncementText'
 import type { AnnouncementAttachment } from './announcements.types'
 import { attachmentUrl } from './attachments'
 
-/** File đính kèm cho người đọc: ảnh và video hiện ngay trong thông báo, file và link là từng dòng bấm để mở. */
-export function AnnouncementAttachments({ announcementId, items }: { announcementId: string; items?: AnnouncementAttachment[] }) {
+/** Toàn bộ thông báo cho người đọc: chữ, ảnh / video ở đúng chỗ người soạn đặt, rồi tới phần đính kèm còn lại. */
+export function AnnouncementBody({ item }: { item: { id: string; content: string; attachments?: AnnouncementAttachment[] } }) {
+  const inline = mediaKeys(item.content)
+  return (
+    <>
+      <AnnouncementText
+        text={item.content}
+        renderMedia={(id) => {
+          const media = item.attachments?.find((a) => a.id === id)
+          return (
+            media && (
+              <div className="my-3">
+                <Media item={media} announcementId={item.id} />
+              </div>
+            )
+          )
+        }}
+      />
+      <Attachments announcementId={item.id} items={item.attachments?.filter((a) => !inline.has(a.id))} />
+    </>
+  )
+}
+
+/** Đính kèm ở cuối: ảnh và video hiện ngay, file và link là từng dòng bấm để mở. */
+function Attachments({ announcementId, items }: { announcementId: string; items?: AnnouncementAttachment[] }) {
   if (!items?.length) return null
   const media = items.filter((a) => a.kind === 'image' || a.kind === 'video')
   const rows = items.filter((a) => a.kind === 'file' || a.kind === 'link')
