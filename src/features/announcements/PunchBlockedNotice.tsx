@@ -16,7 +16,7 @@ export function PunchBlockedNotice({ unread }: { unread: MyAnnouncement[] }) {
             <p className="font-medium">
               {unread.length > 1 ? `Bạn có ${unread.length} thông báo quan trọng chưa nhận` : 'Bạn có thông báo quan trọng chưa nhận'}
             </p>
-            <p className="line-clamp-2 text-xs text-muted-foreground">Xem và bấm Đã nhận rồi mới chấm công được.</p>
+            <p className="line-clamp-2 text-xs text-muted-foreground">Đọc hết và bấm Đã nhận rồi mới chấm công được.</p>
           </div>
           <Button className="pointer-coarse:h-11 max-sm:w-full" onClick={() => setViewing(unread[0].id)}>
             Xem thông báo

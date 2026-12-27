@@ -12,12 +12,12 @@ import {
   useAcknowledgeNotices,
   usePendingNotices,
 } from '@/features/absence-alerts/use-pending-notices'
+import { announcementPreview } from '@/features/announcements/announcement-format'
 import { AnnouncementDialog } from '@/features/announcements/AnnouncementDialog'
 import type { MyAnnouncement } from '@/features/announcements/announcements.types'
 import {
   ANNOUNCEMENT_ACK_KEY,
   MY_ANNOUNCEMENTS_KEY,
-  useAcknowledgeAnnouncement,
   useMyAnnouncements,
 } from '@/features/announcements/use-announcements'
 import { useMe } from '@/features/auth/use-auth'
@@ -51,8 +51,8 @@ type AckScope = 'punch' | 'absence' | 'all'
 const readAckScope = (value: string | null): AckScope | null =>
   value === 'punch' || value === 'absence' || value === 'all' ? value : null
 /**
- * Chạm vào thông báo đẩy của một thông báo quan trọng (BE: announcementNotice): mở toàn bộ nội dung và tự gửi Đã nhận, như
- * chạm vào nhắc chấm công.
+ * Chạm vào thông báo đẩy của một thông báo quan trọng (BE: announcementNotice): mở toàn bộ nội dung. Khác nhắc chấm công, không
+ * tự gửi Đã nhận: người dùng phải kéo đọc hết rồi tự bấm (AnnouncementDialog).
  */
 const ANNOUNCEMENT_PARAM = 'announcement'
 /** Thao tác của chính chuông: không cần tự làm mới thêm lần nữa sau đó. */
@@ -74,7 +74,7 @@ type OvertimeResult = OvertimeNotifications['decided'][number]
 
 /**
  * Chuông thông báo ở góc trên, mọi vai trò. Số trên chuông là mọi việc đang chờ người dùng:
- * - Thông báo quan trọng của admin: phải mở xem và bấm Đã nhận từng cái mới chấm công được. Nhận rồi vẫn lưu ở cuối chuông.
+ * - Thông báo quan trọng của admin: phải mở, đọc hết và bấm Đã nhận từng cái mới chấm công được. Nhận rồi vẫn lưu ở cuối chuông.
  * - Chấm công của bạn: chưa check-in / quên check-out (nhắc lại mỗi 5 phút tới khi bấm Đã nhận).
  * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, hoặc đơn đã duyệt vừa bị sửa, chưa bấm Đã xem.
  * - Đơn chờ bạn duyệt: hết khi duyệt hoặc từ chối đơn (người duyệt; thay huy hiệu cũ trên menu).
@@ -93,10 +93,9 @@ export function NotificationBell({ className }: { className?: string }) {
   const { data: overtime } = useOvertimeNotifications()
   const overtimeSeen = useMarkOvertimeResultsSeen()
   const { data: announcements } = useMyAnnouncements()
-  const { mutate: ackAnnouncement } = useAcknowledgeAnnouncement()
   const [params, setParams] = useSearchParams()
   const [viewing, setViewing] = useState(() => params.get(ANNOUNCEMENT_PARAM))
-  const autoAckAnnouncement = useRef(params.get(ANNOUNCEMENT_PARAM))
+  const pushedAnnouncement = useRef(params.get(ANNOUNCEMENT_PARAM))
   // Mở app từ thông báo đẩy (service worker tải lại trang với ?notifications=1): bật sẵn khung chuông thông báo.
   const [open, setOpen] = useState(() => params.has(OPEN_PARAM))
   // Chạm vào thông báo đẩy: chờ tải xong việc đang chờ thì tự gửi Đã nhận.
@@ -159,19 +158,13 @@ export function NotificationBell({ className }: { className?: string }) {
   }, [punch, ackMutate])
 
   useEffect(() => {
-    const id = autoAckAnnouncement.current
+    const id = pushedAnnouncement.current
     if (!id || !announcements) return
-    autoAckAnnouncement.current = null
-    const item = announcements.find((a) => a.id === id)
-    if (!item) {
-      setViewing(null)
-      toast.info('Thông báo này đã được thu hồi')
-      return
-    }
-    if (item.acknowledgedAt) return
-    autoAcking.current.add(id)
-    ackAnnouncement(item, { onSettled: () => autoAcking.current.delete(id) })
-  }, [announcements, ackAnnouncement])
+    pushedAnnouncement.current = null
+    if (announcements.some((a) => a.id === id)) return
+    setViewing(null)
+    toast.info('Thông báo này đã được thu hồi')
+  }, [announcements])
 
   const unreadAnnouncements = announcements?.filter((a) => !a.acknowledgedAt) ?? []
   const readAnnouncements = announcements?.filter((a) => a.acknowledgedAt) ?? []
@@ -506,7 +499,7 @@ function AnnouncementRow({ item, onView }: { item: MyAnnouncement; onView: () =>
       icon={<Megaphone className="size-4" />}
       title={<span className={cn('break-words', unread && 'font-medium')}>{item.title}</span>}
       meta={`${item.sender ? `${item.sender} · ` : ''}${formatDateTime(item.createdAt)}${item.editedAt ? ' · đã sửa' : ''}`}
-      extra={<p className="line-clamp-2 text-xs break-words">{item.content}</p>}
+      extra={<p className="line-clamp-2 text-xs break-words">{announcementPreview(item.content)}</p>}
       action={
         <Button
           type="button"

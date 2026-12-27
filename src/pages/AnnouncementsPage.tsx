@@ -1,12 +1,16 @@
-import { Megaphone, Pencil, Plus, Undo2, Users } from 'lucide-react'
+import { Check, Megaphone, MoreHorizontal, Pencil, Plus, Undo2, Users } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageContainer } from '@/components/page-container'
 import { PageHeader } from '@/components/page-header'
 import { PaginationFooter } from '@/components/pagination-footer'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { announcementPreview } from '@/features/announcements/announcement-format'
+import { AnnouncementAttachments } from '@/features/announcements/AnnouncementAttachments'
 import { AnnouncementFormDialog } from '@/features/announcements/AnnouncementFormDialog'
 import { AnnouncementText } from '@/features/announcements/AnnouncementText'
 import type { SentAnnouncement } from '@/features/announcements/announcements.types'
@@ -24,6 +28,8 @@ const rolesLabel = (a: SentAnnouncement) =>
         .map((r) => ROLE_LABEL[r])
         .join(', ')
 
+const MENU_ITEM = 'px-2 py-1.5 pointer-coarse:py-2.5'
+
 /** Thông báo quan trọng (admin): soạn, sửa, xem ai đã nhận, thu hồi. Nhân sự chưa bấm Đã nhận thì chưa chấm công được. */
 export function AnnouncementsPage() {
   const [page, setPage] = useState(1)
@@ -31,6 +37,7 @@ export function AnnouncementsPage() {
   const revoke = useRevokeAnnouncement()
   const [creating, setCreating] = useState(false)
   const [viewing, setViewing] = useState<SentAnnouncement | null>(null)
+  const [listing, setListing] = useState<SentAnnouncement | null>(null)
   const [editing, setEditing] = useState<SentAnnouncement | null>(null)
   const [revoking, setRevoking] = useState<SentAnnouncement | null>(null)
 
@@ -39,7 +46,7 @@ export function AnnouncementsPage() {
       <PageHeader
         hideTitleOnPhone
         title="Thông báo nhân sự"
-        description="Nhân sự phải xem và bấm Đã nhận thì mới chấm công được. Thông báo được lưu ở chuông của người nhận."
+        description="Nhân sự phải đọc hết và bấm Đã nhận thì mới chấm công được. Thông báo được lưu ở chuông của người nhận."
         actions={
           <Button className="pointer-coarse:h-11 max-sm:w-full" onClick={() => setCreating(true)}>
             <Plus />
@@ -49,9 +56,9 @@ export function AnnouncementsPage() {
       />
 
       {isPending ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-32 w-full rounded-xl" />
+        <div className="space-y-2">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-xl" />
           ))}
         </div>
       ) : isError ? (
@@ -67,9 +74,16 @@ export function AnnouncementsPage() {
           Chưa gửi thông báo nào.
         </div>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/20">
+        <ul className="divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
           {data.items.map((a) => (
-            <SentRow key={a.id} item={a} onRecipients={() => setViewing(a)} onEdit={() => setEditing(a)} onRevoke={() => setRevoking(a)} />
+            <SentRow
+              key={a.id}
+              item={a}
+              onView={() => setViewing(a)}
+              onRecipients={() => setListing(a)}
+              onEdit={() => setEditing(a)}
+              onRevoke={() => setRevoking(a)}
+            />
           ))}
         </ul>
       )}
@@ -77,7 +91,8 @@ export function AnnouncementsPage() {
 
       <AnnouncementFormDialog open={creating} onOpenChange={setCreating} />
       {editing && <AnnouncementFormDialog key={editing.id} item={editing} open onOpenChange={(open) => !open && setEditing(null)} />}
-      <RecipientsDialog key={viewing?.id} item={viewing} onClose={() => setViewing(null)} />
+      <ContentDialog item={viewing} onClose={() => setViewing(null)} />
+      <RecipientsDialog key={listing?.id} item={listing} onClose={() => setListing(null)} />
       <ConfirmDialog
         open={!!revoking}
         title="Thu hồi thông báo?"
@@ -91,64 +106,100 @@ export function AnnouncementsPage() {
   )
 }
 
+/**
+ * Một thông báo đã gửi, gọn trong hai dòng: bấm vào để xem đủ nội dung, bấm số đã nhận để xem từng người, thao tác còn lại ở menu.
+ */
 function SentRow({
   item,
+  onView,
   onRecipients,
   onEdit,
   onRevoke,
 }: {
   item: SentAnnouncement
+  onView: () => void
   onRecipients: () => void
   onEdit: () => void
   onRevoke: () => void
 }) {
-  const [expanded, setExpanded] = useState(false)
-  const long = item.content.length > 240 || item.content.split('\n').length > 3
   const done = item.acknowledged >= item.recipients
+  const count = `${item.acknowledged.toLocaleString('vi-VN')}/${item.recipients.toLocaleString('vi-VN')}`
   return (
-    <li className="flex flex-col gap-4 p-4 lg:flex-row lg:items-start lg:justify-between">
-      <div className="min-w-0 flex-1 space-y-1">
-        <h3 className="font-semibold break-words">{item.title}</h3>
-        <p className="text-xs text-muted-foreground">
-          {item.sender ? `${item.sender} · ` : ''}
-          {formatDateTime(item.createdAt)} · Gửi: {rolesLabel(item)}
-          {item.editedAt && ` · Đã sửa ${formatDateTime(item.editedAt)}`}
-        </p>
-        <AnnouncementText text={item.content} className={cn('max-w-[75ch] pt-1', long && !expanded && 'line-clamp-3')} />
-        {long && (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-            className="text-xs font-medium text-primary hover:underline pointer-coarse:py-2.5"
-          >
-            {expanded ? 'Thu gọn' : 'Xem hết'}
-          </button>
-        )}
-      </div>
-      <div className="w-full shrink-0 space-y-2 lg:w-80">
-        <p className="text-sm">
-          <span className={cn('font-semibold tabular-nums', done && 'text-emerald-600 dark:text-emerald-400')}>
-            {item.acknowledged.toLocaleString('vi-VN')}/{item.recipients.toLocaleString('vi-VN')}
-          </span>{' '}
-          <span className="text-muted-foreground">người đã nhận</span>
-        </p>
-        <Progress value={item.recipients ? (item.acknowledged / item.recipients) * 100 : 0} aria-label="Tỉ lệ đã nhận" />
-        <div className="flex gap-2 pt-1">
-          <Button variant="outline" size="sm" className="flex-auto pointer-coarse:h-11" onClick={onRecipients}>
+    <li className="flex items-center gap-1 pr-2 transition-colors hover:bg-muted/40 sm:gap-3">
+      <button
+        type="button"
+        onClick={onView}
+        className="min-w-0 flex-1 py-3 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="flex items-baseline gap-2 text-sm">
+          <span className="truncate font-medium sm:max-w-[60%] sm:shrink-0">{item.title}</span>
+          <span className="hidden min-w-0 flex-1 truncate text-muted-foreground sm:block">{announcementPreview(item.content)}</span>
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+          {formatDateTime(item.createdAt)} · {rolesLabel(item)}
+          {item.editedAt && ' · Đã sửa'}
+          {item.attachments?.length > 0 && ` · ${item.attachments.length} đính kèm`}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onRecipients}
+        aria-label={`${count} người đã nhận, xem danh sách`}
+        className="flex h-9 w-22 shrink-0 flex-col justify-center gap-1.5 rounded-md px-2 text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:w-32 pointer-coarse:h-11"
+      >
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          {done && <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />}
+          <span className={cn('font-medium tabular-nums', done && 'text-emerald-600 dark:text-emerald-400')}>{count}</span>
+          <span className="hidden text-muted-foreground sm:inline">đã nhận</span>
+        </span>
+        {!done && <Progress value={(item.acknowledged / item.recipients) * 100} aria-hidden />}
+      </button>
+      {/* modal={false}: mở hộp thoại từ menu mà không bị menu khoá chuột của trang. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground pointer-coarse:size-11" aria-label={`Thao tác: ${item.title}`}>
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-40">
+          <DropdownMenuItem className={MENU_ITEM} onSelect={onRecipients}>
             <Users />
             Người nhận
-          </Button>
-          <Button variant="outline" size="sm" className="flex-auto pointer-coarse:h-11" onClick={onEdit}>
+          </DropdownMenuItem>
+          <DropdownMenuItem className={MENU_ITEM} onSelect={onEdit}>
             <Pencil />
             Sửa
-          </Button>
-          <Button variant="outline" size="sm" className="flex-auto pointer-coarse:h-11" onClick={onRevoke}>
+          </DropdownMenuItem>
+          <DropdownMenuItem className={MENU_ITEM} variant="destructive" onSelect={onRevoke}>
             <Undo2 />
             Thu hồi
-          </Button>
-        </div>
-      </div>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
+  )
+}
+
+/** Xem đủ nội dung một thông báo đã gửi, đúng như người nhận thấy. */
+function ContentDialog({ item, onClose }: { item: SentAnnouncement | null; onClose: () => void }) {
+  return (
+    <Dialog open={!!item} onOpenChange={(open) => !open && onClose()}>
+      {item && (
+        <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+          <DialogHeader className="border-b px-4 pt-4 pr-14 pb-3">
+            <DialogTitle className="leading-snug break-words">{item.title}</DialogTitle>
+            <DialogDescription className="text-xs">
+              {item.sender ? `${item.sender} · ` : ''}
+              {formatDateTime(item.createdAt)} · {rolesLabel(item)}
+              {item.editedAt && <span className="block">Đã sửa lúc {formatDateTime(item.editedAt)}</span>}
+            </DialogDescription>
+          </DialogHeader>
+          <div tabIndex={0} role="region" aria-label="Nội dung thông báo" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 outline-none">
+            <AnnouncementText text={item.content} />
+            <AnnouncementAttachments announcementId={item.id} items={item.attachments} />
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
   )
 }
