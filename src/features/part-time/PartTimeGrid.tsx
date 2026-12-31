@@ -10,7 +10,7 @@ import { useElementWidth } from '@/hooks/use-element-width'
 import { formatDayMonth, formatHours, formatTime, todayYmd, weekdayShort } from '@/lib/format'
 import { initials } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
-import type { PartTimeGridRow, PartTimeShiftView, WorkShift } from './part-time.types'
+import { requestNote, type PartTimeGridRow, type PartTimeShiftView, type WorkShift } from './part-time.types'
 
 const ALL_SHIFTS: readonly WorkShift[] = ['morning', 'afternoon', 'evening']
 
@@ -75,7 +75,8 @@ function describeCell(view: PartTimeShiftView): CellInfo {
   const punches = punchLine(view)
 
   if (view.entry?.kind === 'online' || view.mode === 'online') {
-    const by = view.entry ? ` · ${editedBy(view.entry)}` : ''
+    const source = view.entry ? editedBy(view.entry) : requestNote(view)
+    const by = source ? ` · ${source}` : ''
     return { kind: 'online', label: hours, tooltip: `Làm online · ${hours} giờ${by}` }
   }
 
@@ -87,6 +88,8 @@ function describeCell(view: PartTimeShiftView): CellInfo {
       tooltip: `Đã sửa thành ${hours} giờ · ${editedBy(view.entry)}${machine}`,
     }
   }
+
+  if (view.request) return { kind: 'hours', label: hours, tooltip: `Ngoài văn phòng · ${hours} giờ · ${requestNote(view)}` }
 
   if (view.missing) {
     let tooltip = 'Chưa có giờ chấm'

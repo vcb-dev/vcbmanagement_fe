@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDayMonth, formatHours, formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { windowLabel, type PartTimeShiftView } from './part-time.types'
+import { requestNote, windowLabel, type PartTimeShiftView } from './part-time.types'
 import { useDeleteShiftEntry, useUpsertShiftEntry } from './use-part-time-admin'
 
 function windowDurationHours(window: { start: string; end: string }): number {
@@ -41,6 +41,8 @@ export function ShiftHoursDialog({
 }) {
   const maxHours = windowDurationHours(shift.window)
   const hasMachinePunches = Boolean(shift.inAt || shift.outAt)
+  /** Số giờ điền sẵn khi chọn online: theo đơn ngoài văn phòng nếu có, không thì đủ ca. */
+  const onlineHours = shift.request ? formatHours(shift.minutes) : String(maxHours)
 
   const [kind, setKind] = useState<'online' | 'manual'>('manual')
   const [hours, setHours] = useState<string>('')
@@ -58,7 +60,7 @@ export function ShiftHoursDialog({
         setHours(String(shift.entry.hours))
         setNote(shift.entry.note)
       } else if (initialKind === 'online') {
-        setHours(String(maxHours))
+        setHours(onlineHours)
         setNote('')
       } else {
         setHours(formatHours(shift.minutes))
@@ -66,12 +68,12 @@ export function ShiftHoursDialog({
       }
       setConfirmDeleteOpen(false)
     }
-  }, [open, shift, maxHours])
+  }, [open, shift, onlineHours])
 
   const handleKindChange = (nextKind: 'online' | 'manual') => {
     setKind(nextKind)
     if (nextKind === 'online' && !shift.entry) {
-      setHours(String(maxHours))
+      setHours(onlineHours)
     }
   }
 
@@ -120,7 +122,9 @@ export function ShiftHoursDialog({
   const title = `${user.name} · Ca ${shiftName} ${formatDayMonth(date)} (${windowLabel(shift.window)})`
 
   let machineText = 'Máy chấm: chưa có giờ'
-  if (shift.inAt && shift.outAt) {
+  if (shift.request) {
+    machineText = `${shift.mode === 'online' ? 'Làm online' : 'Ngoài văn phòng'} ${requestNote(shift)} → ${formatHours(shift.minutes)} giờ`
+  } else if (shift.inAt && shift.outAt) {
     machineText = `Máy chấm: vào ${formatTime(shift.inAt)} · ra ${formatTime(shift.outAt)} → ${formatHours(shift.minutes)} giờ`
   } else if (shift.inAt) {
     machineText = `Máy chấm: vào ${formatTime(shift.inAt)} · chưa có giờ ra`
@@ -250,7 +254,7 @@ export function ShiftHoursDialog({
       <ConfirmDialog
         open={confirmDeleteOpen}
         title="Bỏ sửa ca này?"
-        description="Ca làm việc sẽ trở về trạng thái gốc từ máy chấm công."
+        description="Ca làm việc sẽ trở về giờ gốc theo máy chấm công hoặc theo đơn làm ngoài văn phòng đã duyệt."
         confirmLabel="Bỏ sửa"
         pending={deleteEntry.isPending}
         onConfirm={handleDelete}

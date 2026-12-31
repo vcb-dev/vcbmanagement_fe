@@ -27,9 +27,9 @@ export function MakeupNotice({
         const sunday = dateIn(m.date, month)
         const target = `${weekdayShort(m.makeupFor)} ${dateIn(m.makeupFor, month)}`
         const text = !m.date.startsWith(month)
-          ? `công Chủ nhật đó tính vào tháng này (${target} là ngày nghỉ bù).`
+          ? `công Chủ nhật đó (hoặc phép, nếu nghỉ) tính vào tháng này (${target} là ngày nghỉ bù).`
           : !m.makeupFor.startsWith(month)
-            ? `công ngày này tính vào ${formatMonth(m.makeupFor.slice(0, 7)).toLowerCase()}, không tính vào tháng này.`
+            ? `công ngày này (hoặc phép, nếu nghỉ) tính vào ${formatMonth(m.makeupFor.slice(0, 7)).toLowerCase()}, không tính vào tháng này.`
             : `${target} là ngày nghỉ bù.`
         return (
           <li key={m.date} className="flex items-start gap-2">

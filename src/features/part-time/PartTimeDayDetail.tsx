@@ -8,7 +8,7 @@ import { formatDuration, formatHours, formatTime, formatWorkDate } from '@/lib/f
 import { lateLevelLabel, lateLevelTone } from '@/lib/late-levels'
 import { cn } from '@/lib/utils'
 import { PART_TIME_DAY_LABEL, PART_TIME_DAY_STYLE, partTimeDayKind } from './part-time-day-status'
-import { SHIFT_LABEL, windowLabel, type PartTimeDayView, type PartTimeShiftView, type WorkShift } from './part-time.types'
+import { SHIFT_LABEL, requestNote, windowLabel, type PartTimeDayView, type PartTimeShiftView, type WorkShift } from './part-time.types'
 
 const SHIFT_ICONS: Record<WorkShift, LucideIcon> = {
   morning: Sun,
@@ -55,9 +55,11 @@ function ShiftSection({
         ? 'Đang làm'
         : isOnline
           ? 'Online'
-          : shift.minutes > 0
-            ? formatDuration(shift.minutes)
-            : ''
+          : shift.request
+            ? 'Ngoài văn phòng'
+            : shift.minutes > 0
+              ? formatDuration(shift.minutes)
+              : ''
 
   return (
     <section className="rounded-lg bg-muted/40 p-3">
@@ -102,14 +104,15 @@ function ShiftSection({
               : `Sửa bởi ${shift.entry.recordedBy.name}${shift.entry.note ? `: ${shift.entry.note}` : ''}`}
           </p>
         </div>
-      ) : isOnline ? (
+      ) : isOnline || shift.request ? (
         <div className="space-y-2">
           <div className="rounded-lg border bg-card px-3 py-2">
             <p className="text-xs text-muted-foreground">Hình thức làm việc</p>
-            <p className="font-semibold text-sky-600 dark:text-sky-400">
-              Online ({formatDuration(shift.minutes)})
+            <p className={cn('font-semibold', isOnline && 'text-sky-600 dark:text-sky-400')}>
+              {isOnline ? 'Online' : 'Ngoài văn phòng'} ({formatDuration(shift.minutes)})
             </p>
           </div>
+          {shift.request && <p className="text-xs text-muted-foreground">Tính {requestNote(shift)} đã duyệt</p>}
         </div>
       ) : (
         <>
