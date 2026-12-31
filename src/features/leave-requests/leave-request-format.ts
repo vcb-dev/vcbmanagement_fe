@@ -1,5 +1,5 @@
 import { CalendarOff, Clock4, LogOut, MapPin, type LucideIcon } from 'lucide-react'
-import { formatDate } from '@/lib/format'
+import { formatDate, formatDayMonth } from '@/lib/format'
 import type {
   LeaveRequest,
   LeaveRequestRoute,
@@ -103,6 +103,19 @@ export function durationLabel(r: Pick<LeaveRequest, 'type' | 'leaveDays' | 'dedu
   }
 }
 
+/** Đơn ngoài văn phòng của part-time chỉ được tính giờ khi có giờ kết thúc; đơn gửi trước khi form có ô này thì thiếu. */
+export function lacksOffsiteEnd(r: Pick<LeaveRequest, 'type' | 'status' | 'endTime' | 'user'>): boolean {
+  return (
+    r.type === 'offsite' &&
+    r.user.employmentType === 'part_time' &&
+    r.endTime === null &&
+    (r.status === 'pending' || r.status === 'approved')
+  )
+}
+
+/** Part-time làm online thì giờ vào cột Online, còn lại vào cột Offline. */
+export const isOnlineKind = (kind: OffsiteWorkKind | null) => kind === 'online' || kind === 'online_full'
+
 /** Người nhận đơn là ai với người gửi, ghi sau tên. */
 export const ROUTE_ROLE_LABEL: Partial<Record<LeaveRequestRoute, string>> = {
   leader: 'trưởng nhóm phụ trách',
@@ -115,9 +128,15 @@ export function routeLabel(r: Pick<LeaveRequest, 'routedTo' | 'approvers'>): str
   return r.routedTo === 'manager' ? 'Quản lý / HR' : null
 }
 
-/** "08:00 · 17/11/2026" */
-export function startLabel(r: Pick<LeaveRequest, 'startDate' | 'startTime'>): string {
-  return `${r.startTime} · ${formatDate(r.startDate)}`
+/**
+ * Lúc bắt đầu "08:00 · 17/11/2026"; đơn có lúc kết thúc (ngoài văn phòng) thì "08:00 – 15:00 · 17/11/2026" hoặc
+ * "08:00 17/11 – 15:00 19/11/2026".
+ */
+export function periodLabel(r: Pick<LeaveRequest, 'startDate' | 'startTime' | 'endDate' | 'endTime'>): string {
+  if (!r.endDate || !r.endTime) return `${r.startTime} · ${formatDate(r.startDate)}`
+  if (r.endDate === r.startDate) return `${r.startTime} – ${r.endTime} · ${formatDate(r.startDate)}`
+  const start = r.startDate.slice(0, 4) === r.endDate.slice(0, 4) ? formatDayMonth(r.startDate) : formatDate(r.startDate)
+  return `${r.startTime} ${start} – ${r.endTime} ${formatDate(r.endDate)}`
 }
 
 /** "Tháng 11/2026: 1,5 ngày" */

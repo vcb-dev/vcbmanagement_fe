@@ -21,10 +21,13 @@ import {
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_MB,
   OFFSITE_LABEL,
+  SHIFT_LABEL,
   TYPE_META,
   TYPE_ORDER,
+  excuseDurationLabel,
   fileSizeLabel,
   formatNumber,
+  isOnlineKind,
 } from './leave-request-format'
 import {
   endTimeOf,
@@ -37,6 +40,16 @@ import {
   type EndPart,
   type SundayRule,
 } from './leave-range'
+import {
+  MAX_OFFSITE_DAYS,
+  endOfShiftAt,
+  endOfWorkday,
+  endsMidShift,
+  isOffsiteDayOff,
+  requestMinutes,
+  spanDays,
+  splitOffsiteDays,
+} from './offsite-range'
 import type { LeaveRequestAttachment, LeaveRequestDetail, LeaveRequestType, OffsiteWorkKind } from './leave-requests.types'
 import {
   attachmentUrl,
@@ -68,7 +81,7 @@ const DATE_LABEL: Record<LeaveRequestType, [string, string]> = {
   leave: ['Nghỉ từ ngày', 'Từ giờ'],
   late_arrival: ['Ngày đi muộn', 'Giờ dự kiến đến'],
   early_leave: ['Ngày về sớm', 'Giờ ra về'],
-  offsite: ['Ngày làm ngoài', 'Từ giờ'],
+  offsite: ['Ngày bắt đầu', 'Giờ bắt đầu'],
 }
 
 function readLastApprover(): string {
@@ -241,7 +254,7 @@ export function LeaveRequestFormDialog({
   )
 
   /** Chủ nhật làm bù cho thứ 7 thì về theo giờ thứ 7 (Kinh doanh không theo làm bù). */
-  const saturdayMakeups = includeSundays ? [] : options?.saturdayMakeups
+  const saturdayMakeups = useMemo(() => (includeSundays ? [] : options?.saturdayMakeups), [includeSundays, options?.saturdayMakeups])
 
   const schedule = editing ? editOptions?.schedule : today?.schedule
   const isPartTime = (request ? request.user.employmentType : me?.employmentType) === 'part_time'
@@ -257,6 +270,9 @@ export function LeaveRequestFormDialog({
   const [excuseUnit, setExcuseUnit] = useState<ExcuseUnit>('minute')
   const [excuseValue, setExcuseValue] = useState(String(DEFAULT_EXCUSE_MINUTES))
   const [offsiteKind, setOffsiteKind] = useState<OffsiteWorkKind | null>(null)
+  const [endDate, setEndDate] = useState(todayYmd())
+  /** Giờ kết thúc người dùng tự nhập; null = theo giờ hết ca (xem `endTime`), đổi ngày thì đổi theo. */
+  const [pickedEndTime, setPickedEndTime] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [approverId, setApproverId] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -283,6 +299,8 @@ export function LeaveRequestFormDialog({
       setExcuseUnit('minute')
       setExcuseValue(String(request.hours ? Math.round(request.hours * 60) : DEFAULT_EXCUSE_MINUTES))
       setOffsiteKind(request.offsiteKind)
+      setEndDate(request.endDate ?? request.startDate)
+      setPickedEndTime(request.endTime ?? null)
       setReason(request.reason)
       setSeenEditedAt(request.editedAt ?? '')
       return
@@ -296,6 +314,8 @@ export function LeaveRequestFormDialog({
     setExcuseUnit('minute')
     setExcuseValue(String(DEFAULT_EXCUSE_MINUTES))
     setOffsiteKind(null)
+    setEndDate(todayYmd())
+    setPickedEndTime(null)
     setReason('')
     setAcknowledged(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -311,6 +331,12 @@ export function LeaveRequestFormDialog({
   function changeType(next: LeaveRequestType) {
     setType(next)
     setStartTime(request?.type === next ? request.startTime : defaultTime(next))
+  }
+
+  /** Đơn ngoài văn phòng một ngày thì ngày kết thúc đi theo ngày bắt đầu; nhiều ngày thì chỉ dời khi nằm trước ngày bắt đầu. */
+  function changeStartDate(next: string) {
+    if (endDate === startDate || endDate < next) setEndDate(next)
+    setStartDate(next)
   }
 
   /** Cùng luật với máy chủ: trước giờ ra ca sáng là ca sáng; có ca tối thì từ giờ ra ca chiều trở đi là ca tối. */
@@ -346,6 +372,34 @@ export function LeaveRequestFormDialog({
     setLeaveDays(days)
   }
 
+  /** Mặc định làm ngoài tới hết ngày; part-time tính công theo giờ trên đơn nên đơn một ngày chỉ tới hết ca lúc bắt đầu. */
+  const endTime =
+    pickedEndTime ??
+    (isPartTime && endDate === startDate ? endOfShiftAt(startDate, startTime, schedule) : endOfWorkday(endDate, schedule, saturdayMakeups))
+  /** Ngoài văn phòng: các ngày được tính và ngày nghỉ bị bỏ; `error` khi khoảng thời gian chưa hợp lệ. */
+  const offsite = useMemo(() => {
+    if (type !== 'offsite' || !startDate || !startTime || !endDate || !endTime) return null
+    if (`${endDate} ${endTime}` <= `${startDate} ${startTime}`) return { error: 'Thời gian kết thúc phải sau thời gian bắt đầu.' }
+    if (spanDays(startDate, endDate) > MAX_OFFSITE_DAYS) {
+      return { error: `Mỗi đơn làm việc ngoài văn phòng tối đa ${MAX_OFFSITE_DAYS} ngày.` }
+    }
+    const { counted, skipped } = splitOffsiteDays(startDate, endDate, options?.calendar, includeSundays)
+    return {
+      error: null,
+      counted,
+      skipped,
+      /** Ngày bắt đầu / kết thúc rơi vào ngày nghỉ: vẫn tính, chỉ nhắc để người gửi kiểm tra lại. */
+      onDayOff: [...new Set([startDate, endDate])].filter((d) => isOffsiteDayOff(d, options?.calendar, includeSundays)),
+      punchBefore: !!schedule && startTime > schedule.morningStart.slice(0, 5),
+      punchAfter: endsMidShift(endDate, endTime, schedule, saturdayMakeups),
+      /** Part-time: số giờ được tính theo giờ trên đơn. */
+      hours:
+        isPartTime && schedule
+          ? requestMinutes(counted, { date: startDate, time: startTime }, { date: endDate, time: endTime }, schedule)
+          : null,
+    }
+  }, [type, startDate, startTime, endDate, endTime, options?.calendar, includeSundays, schedule, saturdayMakeups, isPartTime])
+
   /** Số phút xin phép theo ô nhập và đơn vị đang chọn. */
   const excuseMinutes = Math.round(parseDecimal(excuseValue) * EXCUSE_UNIT[excuseUnit].perUnit)
 
@@ -368,6 +422,8 @@ export function LeaveRequestFormDialog({
     type === 'leave' && deduct === null && 'có trừ phép năm không',
     type === 'leave' && !handover.trim() && 'người nhận bàn giao',
     excuse && !(excuseMinutes > 0) && 'thời gian xin phép',
+    type === 'offsite' && !endDate && 'ngày kết thúc',
+    type === 'offsite' && !endTime && 'giờ kết thúc',
     type === 'offsite' && !offsiteKind && 'chi tiết công việc bên ngoài',
     !reason.trim() && 'lý do xin phép',
     !editing && PICK_APPROVER && !approverId && 'quản lý trực tiếp',
@@ -393,6 +449,10 @@ export function LeaveRequestFormDialog({
       toast.error(`Thời gian xin phép tối đa ${MAX_EXCUSE_MINUTES} phút (8 giờ).`)
       return
     }
+    if (offsite?.error) {
+      toast.error(offsite.error)
+      return
+    }
     const fields = {
       type,
       reason: reason.trim(),
@@ -401,7 +461,7 @@ export function LeaveRequestFormDialog({
       attachments: files,
       ...(type === 'leave' ? { leaveDays, deductAnnualLeave: deduct!, handover: handover.trim() } : {}),
       ...(excuse ? { minutes: excuseMinutes } : {}),
-      ...(type === 'offsite' ? { offsiteKind: offsiteKind! } : {}),
+      ...(type === 'offsite' ? { offsiteKind: offsiteKind!, endDate, endTime } : {}),
     }
     try {
       if (request) {
@@ -487,7 +547,7 @@ export function LeaveRequestFormDialog({
               <div className="min-w-0 space-y-1.5">
                 <Label className="text-xs font-medium">{dateLabel}</Label>
                 {/* Ngày dạng 03/12/2026 ở mọi máy: Android / iPhone tự vẽ "ngày 3 thg 12, 2026", dài quá ô. */}
-                <DateInput aria-label={dateLabel} value={startDate} onChange={setStartDate} className="flex w-full" />
+                <DateInput aria-label={dateLabel} value={startDate} onChange={changeStartDate} className="flex w-full" />
               </div>
               <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="lr-time" className="text-xs font-medium">
@@ -502,6 +562,73 @@ export function LeaveRequestFormDialog({
                   className="block appearance-none"
                 />
               </div>
+              {type === 'offsite' && (
+                <>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label className="text-xs font-medium">Ngày kết thúc</Label>
+                    <DateInput aria-label="Ngày kết thúc" value={endDate} min={startDate} onChange={setEndDate} className="flex w-full" />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="lr-end-time" className="text-xs font-medium">
+                      Giờ kết thúc
+                    </Label>
+                    <Input
+                      id="lr-end-time"
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setPickedEndTime(e.target.value)}
+                      required
+                      className="block appearance-none"
+                    />
+                  </div>
+                  {offsite && (
+                    <div
+                      className={cn(
+                        'col-span-2 rounded-lg border px-3 py-2 text-xs leading-relaxed',
+                        offsite.error !== null ? 'border-destructive/50 bg-destructive/5 text-destructive' : 'bg-muted/40',
+                      )}
+                    >
+                      {offsite.error !== null ? (
+                        <p>{offsite.error}</p>
+                      ) : (
+                        <>
+                          <p>
+                            Làm ngoài văn phòng <span className="font-medium">{offsite.counted.length} ngày</span>: từ{' '}
+                            <span className="font-medium">
+                              {startTime} {formatWorkDate(startDate)}
+                            </span>{' '}
+                            đến{' '}
+                            <span className="font-medium">
+                              {endTime} {formatWorkDate(endDate)}
+                            </span>
+                            .{offsite.skipped.length > 0 && ` Không tính ngày nghỉ ${offsite.skipped.map(formatDayMonth).join(', ')}.`}
+                          </p>
+                          {offsite.hours &&
+                            (offsite.hours.total > 0 ? (
+                              <p>
+                                Được tính <span className="font-medium">{excuseDurationLabel(offsite.hours.total / 60)}</span>
+                                {offsiteKind && (isOnlineKind(offsiteKind) ? ' online' : ' offline')}
+                                {offsite.hours.shifts.length > 0
+                                  ? `: ${offsite.hours.shifts.map((s) => `${SHIFT_LABEL[s.shift].toLowerCase()} ${excuseDurationLabel(s.minutes / 60)}`).join(', ')}.`
+                                  : ', mỗi ngày tối đa 2 ca.'}
+                              </p>
+                            ) : (
+                              <p className="text-amber-700 dark:text-amber-400">
+                                Khoảng giờ này không trùng ca làm nào nên không được tính giờ. Hãy kiểm tra lại giờ bắt đầu và kết thúc.
+                              </p>
+                            ))}
+                          {offsite.onDayOff.length > 0 && (
+                            <p className="text-amber-700 dark:text-amber-400">
+                              {offsite.onDayOff.map((d) => formatWorkDate(d)).join(' và ')} là ngày nghỉ của công ty nhưng vẫn được tính vì
+                              là ngày bắt đầu hoặc kết thúc của đơn.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
               {shiftHint && type !== 'leave' && type !== 'offsite' && (
                 <p className="col-span-2 -mt-1 text-xs text-muted-foreground">Tính vào {shiftHint} ngày đó.</p>
               )}
@@ -593,7 +720,7 @@ export function LeaveRequestFormDialog({
                         .
                         {skippedSundays.length > 0 && ` Không tính Chủ nhật ${skippedSundays.map(formatDayMonth).join(', ')}.`}
                         {makeupSundays.length > 0 &&
-                          ` Chủ nhật ${makeupSundays.map(formatDayMonth).join(', ')} là ngày làm bù nên tính như ngày thường.`}
+                          ` Chủ nhật ${makeupSundays.map(formatDayMonth).join(', ')} là ngày làm bù: tính như ngày thường, công và phép tính vào tháng của ngày được bù.`}
                       </p>
                       {leaveDays > MAX_LEAVE_DAYS && <p>Mỗi đơn nghỉ phép tối đa {MAX_LEAVE_DAYS} ngày.</p>}
                     </div>
@@ -704,10 +831,24 @@ export function LeaveRequestFormDialog({
                 <p className="flex gap-1.5 rounded-md bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
                   <Info className="mt-px size-3.5 shrink-0" />
                   <span>
-                    {offsiteKind === 'online'
-                      ? `Đơn được duyệt thì các ca từ ${startTime || 'giờ trên đơn'} đến hết ngày tính vào công làm online 80% lương, không vào công máy, không cần check-in / check-out.`
-                      : `Đơn được duyệt thì từ ${startTime || 'giờ trên đơn'} đến hết ngày được tính công như ngày đi làm bình thường, không cần check-in / check-out.`}{' '}
-                    Các lượt chấm trước giờ đó vẫn chấm như bình thường.
+                    {isPartTime
+                      ? 'Đơn được duyệt thì số giờ trên được cộng vào bảng công, không cần check-in / check-out. Ca nào đã chấm công thì vẫn tính theo giờ chấm.'
+                      : offsiteKind === 'online'
+                        ? 'Đơn được duyệt thì các ca trong thời gian trên tính vào công làm online 80% lương, không vào công máy, không cần check-in / check-out.'
+                        : 'Đơn được duyệt thì thời gian trên được tính công như ngày đi làm bình thường, không cần check-in / check-out.'}
+                    {!isPartTime && offsite && !offsite.error && (offsite.punchBefore || offsite.punchAfter) && (
+                      <>
+                        {' '}
+                        Các lượt chấm{' '}
+                        {[
+                          offsite.punchBefore && `trước ${startTime} ngày ${formatDayMonth(startDate)}`,
+                          offsite.punchAfter && `sau ${endTime} ngày ${formatDayMonth(endDate)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' và ')}{' '}
+                        vẫn phải chấm như bình thường.
+                      </>
+                    )}
                   </span>
                 </p>
               </section>

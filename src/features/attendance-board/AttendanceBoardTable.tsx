@@ -8,7 +8,7 @@ import {
   screenDayTag,
   type MonthScreenCalendar,
 } from '@/features/work-calendar/month-screen'
-import { formatDayMonth, formatDuration, weekdayShort } from '@/lib/format'
+import { formatDayMonth, formatDuration, formatOffsiteSpan, weekdayShort } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, SOFT_BOTTOM, SOFT_RIGHT } from '@/lib/table-lines'
 import { EMPLOYMENT_LABEL, displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
@@ -137,7 +137,7 @@ function slotTitle(name: string, ymd: string, slot: number, day: BoardDay | unde
     parts.push(
       slotOnlineOf(day, slot)
         ? `${SLOT_NAMES[slot]}: làm online 80% lương theo đơn (không vào công máy)`
-        : `${SLOT_NAMES[slot]}: làm ngoài văn phòng theo đơn từ ${day!.offsite!.from}`,
+        : `${SLOT_NAMES[slot]}: làm ngoài văn phòng theo đơn ${formatOffsiteSpan(day!.offsite!.from, day!.offsite!.to)}`,
     )
   } else if (missing) {
     parts.push(`thiếu giờ ${SLOT_NAMES[slot].toLowerCase()}`)

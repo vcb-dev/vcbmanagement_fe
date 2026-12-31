@@ -34,11 +34,11 @@ export interface BoardDay {
   /** Quản lý đã bổ sung hoặc sửa giờ. */
   adjusted: boolean
   /**
-   * Có đơn làm việc ngoài văn phòng đã duyệt: từ `from` ("HH:mm") đến hết ngày được tính công, không cần chấm.
+   * Có đơn làm việc ngoài văn phòng đã duyệt: từ `from` đến `to` ("HH:mm", trống = hết ngày) được tính công, không cần chấm.
    * `slots`: 6 lượt (vào / ra sáng, chiều, tối) được đơn phủ. Máy chủ bản cũ không có.
    * `online`: cùng thứ tự, lượt được phủ thuộc đơn làm việc online. Máy chủ bản cũ không có.
    */
-  offsite?: { from: string; slots: boolean[]; online?: boolean[] }
+  offsite?: { from: string; to?: string | null; slots: boolean[]; online?: boolean[] }
   /**
    * Nghỉ phép có trừ phép năm theo đơn đã duyệt: `part` cả ngày / sáng / chiều (chiều gồm cả ca tối), `slots` 6 lượt thuộc
    * ca nghỉ phép. Ca đó chỉ tính công phép: giờ chấm (đi làm sớm hơn ngày trong đơn) vẫn hiện nhưng không tính công,

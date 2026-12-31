@@ -82,6 +82,12 @@ export function formatDate(ymd: string): string {
   return `${d}/${m}/${y}`
 }
 
+/** Khoảng làm ngoài văn phòng trong một ngày ("HH:mm", `to` trống = đến hết ngày): "từ 10:00", "08:00–15:00", "đến 15:00", "cả ngày". */
+export function formatOffsiteSpan(from: string, to?: string | null): string {
+  if (from === '00:00') return to ? `đến ${to}` : 'cả ngày'
+  return to ? `${from}–${to}` : `từ ${from}`
+}
+
 /** Bỏ dấu và chữ hoa để tìm kiếm tiếng Việt: "Đỗ Thị" → "do thi". */
 export function normalizeSearch(text: string): string {
   return text

@@ -19,10 +19,14 @@ import {
   excuseDurationLabel,
   fileSizeLabel,
   formatNumber,
+  isOnlineKind,
+  lacksOffsiteEnd,
+  periodLabel,
   routeLabel,
 } from './leave-request-format'
 import { LeaveRequestFormDialog } from './LeaveRequestFormDialog'
 import type { LeaveRequestDetail } from './leave-requests.types'
+import { spanDays } from './offsite-range'
 import { attachmentUrl, useLeaveRequestAction, useLeaveRequestDetail } from './use-leave-requests'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -298,9 +302,14 @@ export function LeaveRequestDetailPanel({
 
       <dl className="divide-y">
         <Row label={detail.type === 'leave' ? 'Nghỉ từ' : 'Thời gian'}>
-          <span className="tabular-nums">
-            {detail.startTime} · {formatDate(detail.startDate)}
-          </span>
+          <span className="tabular-nums">{periodLabel(detail)}</span>
+          {detail.endDate && detail.endDate !== detail.startDate && detail.offsiteDates && (
+            <span className="text-muted-foreground">
+              {' '}
+              · {detail.offsiteDates.length} ngày
+              {detail.offsiteDates.length < spanDays(detail.startDate, detail.endDate) && ', đã bỏ ngày nghỉ ở giữa'}
+            </span>
+          )}
           {detail.type !== 'leave' && detail.type !== 'offsite' && (
             <span className="text-muted-foreground"> · {SHIFT_LABEL[detail.startShift].toLowerCase()}</span>
           )}
@@ -318,6 +327,32 @@ export function LeaveRequestDetailPanel({
           <Row label="Thời gian xin phép">{excuseDurationLabel(detail.hours ?? 0)}</Row>
         )}
         {detail.type === 'offsite' && detail.offsiteKind && <Row label="Hình thức">{OFFSITE_LABEL[detail.offsiteKind]}</Row>}
+        {detail.offsiteMinutes != null && (
+          <Row label="Số giờ tính công">
+            {detail.offsiteMinutes > 0 ? (
+              <>
+                {excuseDurationLabel(detail.offsiteMinutes / 60)} {isOnlineKind(detail.offsiteKind) ? 'online' : 'offline'}
+                <span className="block text-xs text-muted-foreground">
+                  Theo giờ trên đơn. Ca đã chấm công hoặc quản lý đã ghi giờ thì giữ nguyên giờ đó.
+                </span>
+              </>
+            ) : (
+              <span className="text-amber-700 dark:text-amber-400">0 giờ, vì khoảng giờ trên đơn không trùng ca làm nào</span>
+            )}
+          </Row>
+        )}
+        {lacksOffsiteEnd(detail) && (
+          <Row label="Số giờ tính công">
+            <span className="text-amber-700 dark:text-amber-400">
+              Đơn chưa có giờ kết thúc nên chưa được tính giờ.{' '}
+              {detail.canEdit
+                ? 'Bấm Sửa đơn để thêm.'
+                : detail.status === 'pending'
+                  ? 'Người gửi sửa đơn để thêm, hoặc admin, quản lý thêm sau khi duyệt.'
+                  : 'Nhờ admin hoặc quản lý sửa đơn để thêm.'}
+            </span>
+          </Row>
+        )}
         <Row label="Lý do">
           <span className="whitespace-pre-wrap">{detail.reason}</span>
         </Row>

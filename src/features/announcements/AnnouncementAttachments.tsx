@@ -5,10 +5,19 @@ import { mediaKeys } from './announcement-format'
 import { AnnouncementText } from './AnnouncementText'
 import type { AnnouncementAttachment } from './announcements.types'
 import { attachmentUrl } from './attachments'
+import { ImageViewer } from './ImageViewer'
 
-/** Toàn bộ thông báo cho người đọc: chữ, ảnh / video ở đúng chỗ người soạn đặt, rồi tới phần đính kèm còn lại. */
+/**
+ * Toàn bộ thông báo cho người đọc: chữ, ảnh / video ở đúng chỗ người soạn đặt, rồi tới phần đính kèm còn lại. Bấm vào ảnh thì
+ * xem lớn ngay trên trang (`ImageViewer`), chuyển được qua các ảnh khác của thông báo theo đúng thứ tự hiện.
+ */
 export function AnnouncementBody({ item }: { item: { id: string; content: string; attachments?: AnnouncementAttachment[] } }) {
   const inline = mediaKeys(item.content)
+  const rest = item.attachments?.filter((a) => !inline.has(a.id)) ?? []
+  const [openImage, setOpenImage] = useState<string | null>(null)
+  const images = [...[...inline].map((id) => item.attachments?.find((a) => a.id === id)), ...rest]
+    .filter((a) => a?.kind === 'image')
+    .map((a) => ({ id: a!.id, name: a!.name, src: attachmentUrl(item.id, a!.id) }))
   return (
     <>
       <AnnouncementText
@@ -18,26 +27,35 @@ export function AnnouncementBody({ item }: { item: { id: string; content: string
           return (
             media && (
               <div className="my-3">
-                <Media item={media} announcementId={item.id} />
+                <Media item={media} announcementId={item.id} onOpenImage={setOpenImage} />
               </div>
             )
           )
         }}
       />
-      <Attachments announcementId={item.id} items={item.attachments?.filter((a) => !inline.has(a.id))} />
+      <Attachments announcementId={item.id} items={rest} onOpenImage={setOpenImage} />
+      <ImageViewer images={images} openId={openImage} onChange={setOpenImage} />
     </>
   )
 }
 
 /** Đính kèm ở cuối: ảnh và video hiện ngay, file và link là từng dòng bấm để mở. */
-function Attachments({ announcementId, items }: { announcementId: string; items?: AnnouncementAttachment[] }) {
-  if (!items?.length) return null
+function Attachments({
+  announcementId,
+  items,
+  onOpenImage,
+}: {
+  announcementId: string
+  items: AnnouncementAttachment[]
+  onOpenImage: (id: string) => void
+}) {
+  if (!items.length) return null
   const media = items.filter((a) => a.kind === 'image' || a.kind === 'video')
   const rows = items.filter((a) => a.kind === 'file' || a.kind === 'link')
   return (
     <div role="group" aria-label="Đính kèm" className="mt-4 space-y-3">
       {media.map((a) => (
-        <Media key={a.id} item={a} announcementId={announcementId} />
+        <Media key={a.id} item={a} announcementId={announcementId} onOpenImage={onOpenImage} />
       ))}
       {rows.length > 0 && (
         <ul className="divide-y rounded-lg border">
@@ -53,7 +71,15 @@ function Attachments({ announcementId, items }: { announcementId: string; items?
 }
 
 /** Giữ sẵn chỗ theo tỉ lệ thật để nội dung không xô lúc ảnh tải xong. Không mở được (máy không hỗ trợ kiểu video) thì hiện dòng tải về. */
-function Media({ item, announcementId }: { item: AnnouncementAttachment; announcementId: string }) {
+function Media({
+  item,
+  announcementId,
+  onOpenImage,
+}: {
+  item: AnnouncementAttachment
+  announcementId: string
+  onOpenImage: (id: string) => void
+}) {
   const [failed, setFailed] = useState(false)
   const src = attachmentUrl(announcementId, item.id)
   if (failed) {
@@ -79,9 +105,14 @@ function Media({ item, announcementId }: { item: AnnouncementAttachment; announc
     )
   }
   return (
-    <a href={src} target="_blank" rel="noreferrer" aria-label={`Mở ảnh ${item.name}`} className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <button
+      type="button"
+      aria-label={`Xem ảnh ${item.name}`}
+      onClick={() => onOpenImage(item.id)}
+      className="block w-full cursor-zoom-in rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
       <img {...size} src={src} alt={item.name} onError={() => setFailed(true)} className="mx-auto h-auto max-w-full rounded-lg bg-muted" />
-    </a>
+    </button>
   )
 }
 

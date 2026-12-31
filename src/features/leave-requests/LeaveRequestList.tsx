@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { LeaveStatusBadge, LeaveTypeIcon } from './LeaveRequestBadges'
-import { TYPE_META, durationLabel, routeLabel, startLabel } from './leave-request-format'
+import { TYPE_META, durationLabel, lacksOffsiteEnd, periodLabel, routeLabel } from './leave-request-format'
 import type { LeaveRequest } from './leave-requests.types'
 
 /**
@@ -83,8 +83,11 @@ const LeaveRequestRow = memo(function LeaveRequestRow({
             </span>
           </span>
           <span className="text-xs text-foreground/80 tabular-nums">
-            {startLabel(item)} · {durationLabel(item)}
+            {periodLabel(item)} · {durationLabel(item)}
           </span>
+          {lacksOffsiteEnd(item) && (
+            <span className="text-xs text-amber-700 dark:text-amber-400">Chưa có giờ kết thúc nên chưa tính giờ</span>
+          )}
           <span className="line-clamp-1 text-xs text-muted-foreground">{item.reason}</span>
           <span className="text-[11px] text-muted-foreground tabular-nums">
             Gửi {formatDateTime(item.createdAt)}

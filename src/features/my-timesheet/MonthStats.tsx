@@ -236,8 +236,9 @@ export function MonthStats({
   const stats: StatDef[] = []
 
   if (isPartTime) {
-    const workDays = summary?.workDays ?? 0
-    stats.push({ key: 'workdays', label: 'Ngày công', value: workDays, unit: 'ngày', tone: workDays > 0 ? 'default' : 'muted', loading: attendanceLoading })
+    // Theo bảng công part-time: gồm cả ngày chỉ có giờ online hay giờ theo đơn ngoài văn phòng, không có lượt chấm.
+    const workDays = data?.attendance.workDays ?? 0
+    stats.push({ key: 'workdays', label: 'Ngày công', value: workDays, unit: 'ngày', tone: workDays > 0 ? 'default' : 'muted', loading: sheetLoading })
     if (data?.partTime || sheetLoading) {
       const hours = data?.partTime?.totalHours ?? 0
       stats.push({ key: 'hours', label: 'Giờ làm', value: num(hours), unit: 'giờ', tone: hours > 0 ? 'default' : 'muted', loading: sheetLoading })

@@ -57,7 +57,8 @@ export function OnlineTotalDialog({
           <DialogHeader>
             <DialogTitle>Nhập tổng giờ online</DialogTitle>
             <DialogDescription>
-              Nhập tổng số giờ online cả tháng cho nhân viên (áp dụng khi không ghi nhận theo từng ca).
+              Nhập tổng số giờ online cả tháng cho nhân viên (áp dụng khi không ghi nhận theo từng ca). Số này thay cho giờ online tính theo đơn làm
+              ngoài văn phòng.
             </DialogDescription>
           </DialogHeader>
 

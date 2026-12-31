@@ -187,9 +187,12 @@ export interface LeaveDay {
   part: LeavePart
 }
 
-/** Ngày có đơn làm việc ngoài văn phòng đã duyệt. `onlineFrom` null / không có: không có đơn làm việc online. */
+/**
+ * Ngày có đơn làm việc ngoài văn phòng đã duyệt. `to` null / không có: đến hết ngày. `onlineFrom` null / không có: không có đơn làm việc online.
+ */
 export interface OffsiteDay {
   date: string
   from: string
+  to?: string | null
   onlineFrom?: string | null
 }

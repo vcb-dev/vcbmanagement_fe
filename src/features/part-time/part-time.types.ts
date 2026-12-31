@@ -1,5 +1,7 @@
 import type { UserRole } from '@/features/auth/auth.types'
+import type { OffsiteWorkKind } from '@/features/leave-requests/leave-requests.types'
 import type { LateLevelCount } from '@/features/my-timesheet/my-timesheet.types'
+import { formatOffsiteSpan } from '@/lib/format'
 
 export type WorkShift = 'morning' | 'afternoon' | 'evening'
 export type SheetStatus = 'pending' | 'confirmed' | 'disputed'
@@ -11,7 +13,8 @@ export interface PartTimeShiftView {
   /** `leaveFrom`: thứ 7 được về từ giờ này, không tính về sớm; giờ làm vẫn tính tới `end` nếu ở lại. */
   window: { start: string; end: string; leaveFrom?: string }
   mode: 'offline' | 'online' | 'none'
-  source: 'machine' | 'manual' | null
+  /** `request`: giờ theo đơn làm ngoài văn phòng đã duyệt (xem trường `request`). */
+  source: 'machine' | 'manual' | 'request' | null
   inAt: string | null
   outAt: string | null
   minutes: number
@@ -28,6 +31,8 @@ export interface PartTimeShiftView {
     recordedBy: { id: string; name: string }
     updatedAt: string
   } | null
+  /** Khoảng của đơn làm ngoài văn phòng trong ngày ("HH:mm", `to` null = đến hết ngày). Máy chủ bản cũ không gửi. */
+  request?: { from: string; to: string | null; kind: OffsiteWorkKind }
 }
 
 export interface PartTimeDayView {
@@ -145,6 +150,11 @@ export interface FeedbackView {
 /** Giờ ca để hiển thị, vd "13:20–17:20" hoặc thứ 7 "13:20–17:20, được về từ 16:00". */
 export function windowLabel({ start, end, leaveFrom }: PartTimeShiftView['window']): string {
   return `${start}–${end}${leaveFrom ? `, được về từ ${leaveFrom}` : ''}`
+}
+
+/** "theo đơn 08:00–12:00" khi ca tính giờ theo đơn làm ngoài văn phòng, null khi không. */
+export function requestNote({ request }: Pick<PartTimeShiftView, 'request'>): string | null {
+  return request ? `theo đơn ${formatOffsiteSpan(request.from, request.to)}` : null
 }
 
 export const SHIFT_LABEL: Record<WorkShift, string> = {

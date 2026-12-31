@@ -1,7 +1,7 @@
 import type { AttendanceSlot } from '@/features/attendance/attendance.types'
 import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets.types'
 import type { WorkShift } from '@/features/part-time/part-time.types'
-import { formatDayMonth, formatDuration, formatTime, weekdayShort } from '@/lib/format'
+import { formatDayMonth, formatDuration, formatOffsiteSpan, formatTime, weekdayShort } from '@/lib/format'
 import { lateLevelLabel } from '@/lib/late-levels'
 import { SHIFT_NAME, isSunday, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
 import { LEAVE_PART_LABEL } from './my-timesheet.types'
@@ -114,11 +114,12 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
 export function mergedShift(s: LedgerShift): { text: string; caption: string | null; tone: Tone } | null {
   if (s.onLeave && !s.inAt && !s.outAt) return { text: 'Nghỉ phép', caption: 'theo đơn', tone: 'ok' }
   if (s.mode === 'online') return { text: 'Online', caption: s.workedMinutes ? formatDuration(s.workedMinutes) : null, tone: 'info' }
-  if (s.mode === 'offsite' && !s.missing) return s.offsiteOnline
+  // Đơn chỉ phủ một lượt của ca thì để riêng hai ô, vì lượt còn lại vẫn phải chấm.
+  if (s.mode === 'offsite' && !s.missing && s.offsiteSlots?.every(Boolean)) return s.offsiteOnline
       ? { text: 'Online', caption: '80% lương', tone: 'info' }
       : { text: 'Ngoài VP', caption: 'theo đơn', tone: 'info' }
   if (s.mode !== 'none' && !s.inAt && !s.outAt && s.workedMinutes) {
-    return { text: 'Bổ sung', caption: formatDuration(s.workedMinutes), tone: 'info' }
+    return { text: s.request ? 'Ngoài VP' : 'Bổ sung', caption: formatDuration(s.workedMinutes), tone: 'info' }
   }
   return null
 }
@@ -145,8 +146,9 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
   if (day.leavePart) return { text: LEAVE_PART_LABEL[day.leavePart], tone: 'ok' }
   if (day.offsiteFrom) {
     const online = day.offsiteOnlineFrom
-    if (online === day.offsiteFrom) return { text: `Online 80% từ ${online}`, tone: 'info' }
-    return { text: `Ngoài VP từ ${day.offsiteFrom}${online ? ` · online 80% từ ${online}` : ''}`, tone: 'info' }
+    const span = formatOffsiteSpan(day.offsiteFrom, day.offsiteTo)
+    if (online === day.offsiteFrom) return { text: `Online 80% ${span}`, tone: 'info' }
+    return { text: `Ngoài VP ${span}${online ? ` · online 80% từ ${online}` : ''}`, tone: 'info' }
   }
   if (day.kind === 'live') return { text: 'Đang làm', tone: 'live' }
   if (day.kind === 'absent') {

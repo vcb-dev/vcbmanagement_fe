@@ -42,6 +42,9 @@ export interface LeaveRequest {
   startDate: string
   /** "HH:mm" theo giờ công ty. */
   startTime: string
+  /** Ngoài văn phòng: lúc kết thúc, "YYYY-MM-DD" và "HH:mm"; null = đến hết ngày bắt đầu. Máy chủ bản cũ không gửi. */
+  endDate?: string | null
+  endTime?: string | null
   startShift: RequestShift
   leaveDays: number | null
   deductAnnualLeave: boolean | null
@@ -89,6 +92,10 @@ export interface LeaveRequestDetail extends LeaveRequest {
   /** Phép sẽ trừ (chưa duyệt) hoặc đã trừ (đã duyệt) theo tháng; null khi đơn không trừ phép. */
   leavePlan: LeaveAllocation[] | null
   leaveBalances: LeaveBalanceInfo[]
+  /** Ngoài văn phòng: các ngày đơn tính, đã bỏ ngày nghỉ ở giữa; null với hình thức khác. Máy chủ bản cũ không gửi. */
+  offsiteDates?: string[] | null
+  /** Ngoài văn phòng của part-time: số phút theo giờ trên đơn; null khi không tính theo giờ. Máy chủ bản cũ không gửi. */
+  offsiteMinutes?: number | null
   /** Đi muộn / về sớm: giờ chấm công của ca trong đơn; null khi ngày đó chưa có chấm công. */
   attendance: {
     shift: 'morning' | 'afternoon'
@@ -147,6 +154,9 @@ export interface CreateLeaveRequestInput {
   /** Đi muộn / về sớm: số phút xin phép. */
   minutes?: number
   offsiteKind?: OffsiteWorkKind
+  /** Ngoài văn phòng: lúc kết thúc, "YYYY-MM-DD" và "HH:mm". */
+  endDate?: string
+  endTime?: string
   /** Bỏ trống khi ô chọn người duyệt đang ẩn. */
   approverId?: string
   acknowledged: boolean
@@ -191,7 +201,16 @@ export interface LeaveNotifications {
   }[]
 }
 
-/** Quỹ phút đi muộn có phép của chính mình trong một tháng (GET /leave-requests/late-quota). */
+/** Ngày khác mặc định trên lịch ngày nghỉ (mặc định chỉ Chủ nhật nghỉ), đều dạng "YYYY-MM-DD". */
+export interface OffsiteCalendar {
+  /** Ngày trong tuần được nghỉ: lễ, nghỉ bù. */
+  daysOff: string[]
+  /** Chủ nhật đi làm. */
+  workingSundays: string[]
+  /** Ngày lễ chính: Kinh doanh chỉ nghỉ các ngày này. */
+  holidays: string[]
+}
+
 /** `GET /leave-requests/options`: hình thức được gửi và cách tính số ngày nghỉ của người dùng. */
 export interface LeaveRequestOptions {
   offsiteAllowed: boolean
@@ -201,6 +220,8 @@ export interface LeaveRequestOptions {
   makeupSundays?: string[]
   /** Các Chủ nhật trong `makeupSundays` làm bù cho thứ 7: về theo giờ thứ 7. Máy chủ bản cũ không gửi. */
   saturdayMakeups?: string[]
+  /** Lịch ngày nghỉ, để đơn ngoài văn phòng nhiều ngày bỏ ngày nghỉ ở giữa. Máy chủ bản cũ không gửi. */
+  calendar?: OffsiteCalendar
 }
 
 /** `GET /leave-requests/:id/edit-options`: như trên nhưng theo người gửi đơn, kèm giờ ca của người đó. */
@@ -215,6 +236,7 @@ export interface LeaveEditOptions extends LeaveRequestOptions {
   }
 }
 
+/** Quỹ phút đi muộn có phép của chính mình trong một tháng (GET /leave-requests/late-quota). */
 export interface LateQuota {
   /** "YYYY-MM" */
   month: string
