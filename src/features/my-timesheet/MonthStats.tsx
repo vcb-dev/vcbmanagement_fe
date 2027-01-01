@@ -295,8 +295,8 @@ export function MonthStats({
       })
     }
 
-    // Tăng ca Chủ nhật (Kinh doanh): hiện khi đã có công, hoặc đang chờ đủ công chuẩn để được tính.
-    const sundayOf = (s: FullTimeSummary | null | undefined) => (s?.sundayOvertime ? sundayState(s, monthEnded) : null)
+    // Tăng ca Chủ nhật chỉ có ở Kinh doanh (`applies`): hiện khi đã có công, hoặc đang chờ đủ công chuẩn để được tính.
+    const sundayOf = (s: FullTimeSummary | null | undefined) => (s?.sundayOvertime?.applies ? sundayState(s, monthEnded) : null)
     if ((sundayOf(source?.fullTime)?.value ?? 0) > 0) {
       const sunday = sundayOf(fullTime)
       stats.push({

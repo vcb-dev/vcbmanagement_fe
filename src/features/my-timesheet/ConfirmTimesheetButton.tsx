@@ -18,6 +18,7 @@ export function ConfirmTimesheetButton({
   confirmation,
   summary,
   attention = 0,
+  onPerfectAttendance,
   className,
 }: {
   month: string
@@ -25,19 +26,21 @@ export function ConfirmTimesheetButton({
   summary: FullTimeSummary
   /** Số ngày cần chú ý, nhắc lại trong hộp xác nhận. */
   attention?: number
+  /** Vừa xác nhận xong một tháng đạt chuyên cần: trang mở popup chúc mừng (thay cho thông báo đã xác nhận). */
+  onPerfectAttendance?: () => void
   className?: string
 }) {
-  const confirm = useConfirmMyTimesheet()
   const [asking, setAsking] = useState(false)
+  const confirm = useConfirmMyTimesheet(() => {
+    setAsking(false)
+    if (summary.perfectAttendance && onPerfectAttendance) onPerfectAttendance()
+    else toast.success(`Đã xác nhận công ${formatMonth(month).toLowerCase()}`)
+  })
 
   function submit() {
     confirm.mutate(
       { month, version: confirmation.version },
       {
-        onSuccess: () => {
-          setAsking(false)
-          toast.success(`Đã xác nhận công ${formatMonth(month).toLowerCase()}`)
-        },
         onError: (err) => {
           setAsking(false)
           toast.error(getApiErrorMessage(err))

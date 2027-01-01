@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMemo, useState, useCallback } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { MonthNav } from '@/components/month-nav'
 import { PageContainer } from '@/components/page-container'
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +27,13 @@ import { useMyTimesheet } from '@/features/my-timesheet/use-my-timesheet'
 import { DisputeDialog } from '@/features/part-time/DisputeDialog'
 import { FeedbackThread } from '@/features/part-time/FeedbackThread'
 import { useMyPartTimeDays } from '@/features/part-time/use-part-time'
+import { PerfectAttendanceDialog, type PerfectAttendanceCelebration } from '@/features/perfect-attendance/PerfectAttendanceDialog'
+import { PerfectAttendanceBanner } from '@/features/perfect-attendance/PerfectAttendanceMark'
+import {
+  useMarkPerfectAttendanceSeen,
+  usePerfectAttendanceNotices,
+  usePreloadPerfectAttendance,
+} from '@/features/perfect-attendance/use-perfect-attendance'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDate, formatMonth, shiftMonth, todayYmd } from '@/lib/format'
 import { EMPLOYMENT_LABEL } from '@/lib/user-display'
@@ -114,6 +121,12 @@ function ProfileLine({ data }: { data: MyTimesheet }) {
  * (trạng thái + Xác nhận / Báo sai) và trao đổi với quản lý, màn rộng thì hai khối này nằm cạnh nhau.
  */
 export function MyTimesheetPage() {
+  // Tháng trên URL (`?month=`) chỉ đọc lúc mở: bấm link từ chuông thông báo khi đang ở trang này thì dựng lại trang.
+  const { key } = useLocation()
+  return <MyTimesheetView key={key} />
+}
+
+function MyTimesheetView() {
   const [searchParams] = useSearchParams()
   const { data: user } = useMe()
   const today = todayYmd()
@@ -126,10 +139,16 @@ export function MyTimesheetPage() {
   const [filter, setFilter] = useState<LedgerFilter>('all')
   /** Báo sai một ngày: nội dung điền sẵn; `at` làm key để hộp nạp lại nội dung mỗi lần mở. */
   const [dayDispute, setDayDispute] = useState<{ text: string; at: number } | null>(null)
+  /** Popup chúc mừng sau khi xác nhận công của tháng đạt chuyên cần. */
+  const [celebration, setCelebration] = useState<(PerfectAttendanceCelebration & { open: boolean }) | null>(null)
+  const { data: perfectNotices } = usePerfectAttendanceNotices()
+  const perfectSeen = useMarkPerfectAttendanceSeen()
 
   const sheet = useMyTimesheet(month)
   const monthReady = sheet.data?.month === month
   const data = monthReady ? sheet.data! : null
+
+  usePreloadPerfectAttendance(!!data?.fullTime?.perfectAttendance)
 
   const isPartTime = sheet.data?.profile.employmentType === 'part_time'
   const ptDays = useMyPartTimeDays(month, Boolean(isPartTime && sheet.data?.profile.department))
@@ -177,6 +196,15 @@ export function MyTimesheetPage() {
     setFocus({ at: Date.now() })
   }
 
+  /** Mở popup chúc mừng; thông báo chuyên cần của tháng đó ở chuông coi như đã xem, để không báo lại lần nữa. */
+  function celebrate() {
+    if (!data?.fullTime) return
+    const { machineWorkdays, standardWorkdays } = data.fullTime
+    setCelebration({ month, machineWorkdays, standardWorkdays, open: true })
+    const noticeIds = (perfectNotices ?? []).filter((n) => n.kind === 'achieved' && n.month === month).map((n) => n.id)
+    if (noticeIds.length) perfectSeen.mutate(noticeIds)
+  }
+
   if (!user) {
     return (
       <PageContainer>
@@ -197,7 +225,12 @@ export function MyTimesheetPage() {
       <CardHeader>
         <CardTitle className="text-base">Xác nhận công tháng</CardTitle>
       </CardHeader>
-      <MonthActions data={data} attention={attentionCount} onShowAttention={() => showDays('attention')} />
+      <MonthActions
+        data={data}
+        attention={attentionCount}
+        onShowAttention={() => showDays('attention')}
+        onPerfectAttendance={celebrate}
+      />
     </Card>
   ) : (
     <Skeleton className="h-40 w-full rounded-xl" />
@@ -275,6 +308,13 @@ export function MyTimesheetPage() {
             attentionDays={attentionCount}
             onShowDays={showDays}
           />
+          {data?.fullTime?.perfectAttendance && (
+            <PerfectAttendanceBanner
+              month={month}
+              machineWorkdays={data.fullTime.machineWorkdays}
+              standardWorkdays={data.fullTime.standardWorkdays}
+            />
+          )}
           {data && !isPartTime && <MakeupNotice month={month} makeups={data.fullTime?.makeups} saturdayEnd={data.schedule.saturdayEnd} />}
         </div>
 
@@ -309,6 +349,13 @@ export function MyTimesheetPage() {
             onOpenChange={(open) => !open && setDayDispute(null)}
           />
         )}
+
+        <PerfectAttendanceDialog
+          celebration={celebration}
+          open={!!celebration?.open}
+          name={user.fullName}
+          onClose={() => setCelebration((c) => c && { ...c, open: false })}
+        />
 
         {/* Chừa chỗ cho thanh xác nhận dính ở đáy trên điện thoại. */}
         {data && hasStickyActions(data) && <div className="h-16 md:hidden" aria-hidden="true" />}

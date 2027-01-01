@@ -16,6 +16,10 @@ export interface FullTimeTimesheetRow {
   lateCount: number
   /** Tổng phút đi muộn của tháng; đã trừ phần được miễn nhờ đơn xin đi muộn (quỹ 60 phút có phép mỗi tháng). */
   lateMinutes: number
+  /** Phút đi muộn đã trừ vào quỹ có phép của tháng. Máy chủ bản cũ không gửi. */
+  excusedLateMinutes?: number
+  /** Đạt chuyên cần (PERFECT_ATTENDANCE_RULE); null khi tháng chưa kết thúc nên chưa xét. Máy chủ bản cũ không gửi. */
+  perfectAttendance?: boolean | null
   // Quản lý nhập.
   offsiteWorkdays: number
   /** Công nghỉ lễ: máy chủ tự cộng 1 công mỗi ngày lễ chính của tháng (màn Ngày nghỉ & công chuẩn), quản lý sửa được. */

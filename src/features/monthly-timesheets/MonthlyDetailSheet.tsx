@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { daysOfMonth } from '@/features/my-timesheet/day-status'
+import { PerfectAttendanceMark } from '@/features/perfect-attendance/PerfectAttendanceMark'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatDateTime, formatDayMonth, formatHoursMinutes, formatMonth, weekdayShort } from '@/lib/format'
 import { keepKeyboardClosedOnTouch } from '@/lib/touch'
@@ -293,6 +294,7 @@ export function MonthlyDetailSheet({
                 )}
               </div>
             </div>
+            {row.perfectAttendance && <PerfectAttendanceMark />}
             <p className="text-xs text-muted-foreground">
               Tổng công = công máy + làm online 80% lương + ngày lễ + phép. Xin phép và tăng ca ghi riêng, không cộng vào.
             </p>
@@ -310,6 +312,7 @@ export function MonthlyDetailSheet({
               <Metric
                 label="Đi muộn"
                 value={formatHoursMinutes(row.lateMinutes)}
+                hint={row.excusedLateMinutes ? `Có phép: đã dùng ${row.excusedLateMinutes} phút trong quỹ` : undefined}
                 tone={row.lateMinutes ? 'text-amber-600 dark:text-amber-400' : undefined}
               />
               <Metric

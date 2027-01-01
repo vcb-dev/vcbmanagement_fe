@@ -91,6 +91,24 @@ function LeaveBox({ detail }: { detail: LeaveRequestDetail }) {
   )
 }
 
+/** Phút về sớm thực tế của ca và phần còn tính khi đơn được duyệt. `counted` trống khi máy chủ bản cũ chưa trừ theo đơn. */
+function EarlyVerdict({ early, counted, approved }: { early: number; counted?: number | null; approved: boolean }) {
+  if (early === 0) return <p className="text-xs text-muted-foreground">Không về sớm ca này.</p>
+  return (
+    <p className="text-xs text-muted-foreground">
+      Về sớm {formatHoursMinutes(early)}.
+      {counted != null && (
+        <span className="font-medium text-foreground">
+          {approved ? ' Đã duyệt: ' : ' Nếu duyệt: '}
+          {counted === 0
+            ? 'không tính là về sớm'
+            : `trừ ${formatHoursMinutes(early - counted)} xin phép, vẫn tính về sớm ${formatHoursMinutes(counted)}`}
+        </span>
+      )}
+    </p>
+  )
+}
+
 /** Giờ chấm công thực tế của ca trong đơn đi muộn / về sớm. */
 function AttendanceBox({ detail }: { detail: LeaveRequestDetail }) {
   if (detail.type !== 'late_arrival' && detail.type !== 'early_leave') return null
@@ -132,9 +150,7 @@ function AttendanceBox({ detail }: { detail: LeaveRequestDetail }) {
           <p className="text-xs text-muted-foreground">Không đi muộn ca này.</p>
         )
       ) : (
-        <p className="text-xs text-muted-foreground">
-          {(a.earlyMinutes ?? 0) > 0 ? `Về sớm ${formatHoursMinutes(a.earlyMinutes!)}.` : 'Không về sớm ca này.'}
-        </p>
+        <EarlyVerdict early={a.earlyMinutes ?? 0} counted={a.countedEarlyMinutes} approved={detail.status === 'approved'} />
       )}
     </Box>
   )

@@ -4,11 +4,12 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { DisputeDialog } from '@/features/part-time/DisputeDialog'
 import { useConfirmSheet } from '@/features/part-time/use-part-time'
+import { formatMonth } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ConfirmTimesheetButton } from './ConfirmTimesheetButton'
 import { attentionNote } from './day-ledger'
 import { planOf, type Plan, type Tone } from './month-plan'
-import type { MyTimesheet } from './my-timesheet.types'
+import type { MyTimesheet, PartTimeSummary, TimesheetConfirmation } from './my-timesheet.types'
 
 /** Nút ở khối hành động: trên điện thoại cao 44px và chia đều hàng. */
 const ACTION = 'h-11 flex-1 md:h-9 md:flex-none'
@@ -32,7 +33,23 @@ function DisputeButton({ sheetId, sheetType, label, className }: NonNullable<Pla
   )
 }
 
-function ConfirmPartTimeButton({ sheetId, attention, className }: { sheetId: string; attention: number; className?: string }) {
+const num = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+
+function ConfirmPartTimeButton({
+  sheetId,
+  month,
+  confirmation,
+  summary,
+  attention,
+  className,
+}: {
+  sheetId: string
+  month: string
+  confirmation: TimesheetConfirmation
+  summary: PartTimeSummary
+  attention: number
+  className?: string
+}) {
   const confirm = useConfirmSheet()
   const [asking, setAsking] = useState(false)
   return (
@@ -43,12 +60,12 @@ function ConfirmPartTimeButton({ sheetId, attention, className }: { sheetId: str
       </Button>
       <ConfirmDialog
         open={asking}
-        title="Xác nhận bản chốt công?"
-        description={`${attentionNote(attention)}Sau khi xác nhận, cần điều chỉnh thì bạn báo trực tiếp với quản lý.`}
+        title={`Xác nhận công ${formatMonth(month).toLowerCase()}?`}
+        description={`${attentionNote(attention)}Tổng ${num(summary.totalHours)} giờ làm, gồm ${num(summary.offlineHours)} giờ tại chỗ và ${num(summary.onlineHours)} giờ online. Sau khi xác nhận, nếu số liệu thay đổi bạn sẽ cần xác nhận lại.`}
         confirmLabel="Xác nhận"
         variant="default"
         pending={confirm.isPending}
-        onConfirm={() => confirm.mutate(sheetId, { onSettled: () => setAsking(false) })}
+        onConfirm={() => confirm.mutate({ id: sheetId, version: confirmation.version }, { onSettled: () => setAsking(false) })}
         onCancel={() => setAsking(false)}
       />
     </>
@@ -64,10 +81,13 @@ export function MonthActions({
   data,
   attention,
   onShowAttention,
+  onPerfectAttendance,
 }: {
   data: MyTimesheet
   attention: number
   onShowAttention: () => void
+  /** Vừa xác nhận xong một tháng đạt chuyên cần. */
+  onPerfectAttendance?: () => void
 }) {
   const plan = planOf(data)
   const { box, icon: Icon } = TONE[plan.tone]
@@ -91,11 +111,19 @@ export function MonthActions({
           confirmation={data.confirmation}
           summary={data.fullTime}
           attention={attention}
+          onPerfectAttendance={onPerfectAttendance}
           className={className}
         />
       )}
-      {plan.confirm === 'part_time' && data.sheet && (
-        <ConfirmPartTimeButton sheetId={data.sheet.id} attention={attention} className={className} />
+      {plan.confirm === 'part_time' && data.sheet && data.partTime && data.confirmation && (
+        <ConfirmPartTimeButton
+          sheetId={data.sheet.id}
+          month={data.month}
+          confirmation={data.confirmation}
+          summary={data.partTime}
+          attention={attention}
+          className={className}
+        />
       )}
     </>
   )
@@ -118,11 +146,6 @@ export function MonthActions({
           )}
         </div>
       </div>
-      {plan.outdated && (
-        <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
-          Số liệu đã đổi sau khi chốt, chờ quản lý chốt lại.
-        </p>
-      )}
 
       {(plan.dispute || plan.confirm) && (
         <div ref={inlineRef} className="flex flex-wrap items-center justify-end gap-2">

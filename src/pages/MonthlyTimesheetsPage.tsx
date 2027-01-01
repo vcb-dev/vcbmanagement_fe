@@ -1,5 +1,6 @@
-import { FileSpreadsheet, Info, RefreshCw, Search, Users } from 'lucide-react'
+import { Award, FileSpreadsheet, Info, RefreshCw, Search, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { MonthNav } from '@/components/month-nav'
 import { PageContainer } from '@/components/page-container'
@@ -28,6 +29,7 @@ import { MonthlySourceDialog } from '@/features/monthly-timesheets/MonthlySource
 import { MonthlyTimesheetList } from '@/features/monthly-timesheets/MonthlyTimesheetList'
 import { MonthlyTimesheetTable } from '@/features/monthly-timesheets/MonthlyTimesheetTable'
 import { useFullTimeTimesheets, useUpdateFullTimeTimesheet } from '@/features/monthly-timesheets/use-monthly-timesheets'
+import { PERFECT_ATTENDANCE_FILTER } from '@/features/perfect-attendance/perfect-attendance.types'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { formatMonth, normalizeSearch, todayYmd } from '@/lib/format'
@@ -67,13 +69,26 @@ const hasMonthData = (r: FullTimeTimesheetRow) =>
 const updatedAt = (time: number) =>
   new Date(time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
+/** Chốt công tháng. Trang khác mở sẵn tháng và bộ lọc bổ sung qua URL (chỉ đọc lúc mở): `?month=2026-12&filter=perfect-attendance`. */
 export function MonthlyTimesheetsPage() {
+  // Bấm link từ chuông thông báo khi đang ở trang này thì dựng lại trang.
+  const { key } = useLocation()
+  return <MonthlyTimesheetsView key={key} />
+}
+
+function MonthlyTimesheetsView() {
+  const [params] = useSearchParams()
   const currentMonth = todayYmd().slice(0, 7)
-  const [month, setMonth] = useState(currentMonth)
+  const [month, setMonth] = useState(() => {
+    const initial = params.get('month')
+    return initial && /^\d{4}-(0[1-9]|1[0-2])$/.test(initial) && initial <= currentMonth ? initial : currentMonth
+  })
   const [tab, setTab] = useState<string>(ALL)
   const [query, setQuery] = useState('')
   const [department, setDepartment] = useState(ALL)
-  const [extra, setExtra] = useState(ALL)
+  const [extra, setExtra] = useState(() => EXTRA_FILTERS.find((f) => f.value === params.get('filter'))?.value ?? ALL)
+  /** Nút lọc nhanh Đạt chuyên cần, dùng chung được với mọi bộ lọc khác. */
+  const [perfectOnly, setPerfectOnly] = useState(() => params.get('filter') === PERFECT_ATTENDANCE_FILTER)
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<{ id: string; focus?: 'overtime' } | null>(null)
   const [showSource, setShowSource] = useState(false)
@@ -84,6 +99,7 @@ export function MonthlyTimesheetsPage() {
   const { data: departments = [] } = useDepartments()
   const update = useUpdateFullTimeTimesheet(month)
   const rows = useMemo(() => report?.rows ?? [], [report])
+  const perfectCount = useMemo(() => rows.filter((r) => r.perfectAttendance).length, [rows])
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim())
@@ -93,11 +109,12 @@ export function MonthlyTimesheetsPage() {
       const matchesDepartment =
         department === ALL || (department === UNASSIGNED ? !row.department : row.department?.id === department)
       const matchesTab = tab === ALL || row.confirmationStatus === tab
-      return matchesText && matchesDepartment && matchesTab && (!extraFilter || extraFilter.match(row))
+      const matchesPerfect = !perfectOnly || !!row.perfectAttendance
+      return matchesText && matchesDepartment && matchesTab && matchesPerfect && (!extraFilter || extraFilter.match(row))
     })
     // Người có số liệu trong tháng lên trên, người toàn số 0 xuống dưới; trong mỗi nhóm giữ thứ tự tên (sort ổn định).
     return matched.sort((a, b) => Number(hasMonthData(b)) - Number(hasMonthData(a)))
-  }, [rows, query, department, tab, extra])
+  }, [rows, query, department, tab, extra, perfectOnly])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
@@ -116,6 +133,7 @@ export function MonthlyTimesheetsPage() {
     if (tab !== ALL) labels.push(STATUS_LABEL[tab as ConfirmationStatus])
     if (department === UNASSIGNED) labels.push('Chưa gán bộ phận')
     else if (department !== ALL) labels.push(departments.find((d) => d.id === department)?.name ?? 'Bộ phận đã chọn')
+    if (perfectOnly) labels.push('Đạt chuyên cần')
     const extraFilter = EXTRA_FILTERS.find((f) => f.value === extra)
     if (extraFilter) labels.push(extraFilter.label)
     if (query.trim()) labels.push(`tìm "${query.trim()}"`)
@@ -209,18 +227,33 @@ export function MonthlyTimesheetsPage() {
           </Tabs>
           {/* Điện thoại: ô tìm hết hàng, các ô chọn chia đôi hàng, đủ rộng mà không chiếm nhiều dòng. */}
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <div className="relative col-span-2 min-w-48 flex-1 sm:w-48 sm:flex-none">
+            <Button
+              variant="outline"
+              aria-pressed={perfectOnly}
+              onClick={() => resetPageAfter(() => setPerfectOnly((on) => !on))}
+              title={perfectOnly ? 'Bỏ lọc đạt chuyên cần' : 'Chỉ xem nhân sự đạt chuyên cần'}
+              className={cn(
+                'col-span-2 max-sm:order-last',
+                perfectOnly &&
+                  'border-emerald-600/40 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/15 hover:text-emerald-800 dark:border-emerald-400/40 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/15 dark:hover:text-emerald-300',
+              )}
+            >
+              <Award className="text-emerald-700 dark:text-emerald-400" />
+              Đạt chuyên cần
+              {report?.monthEnded && <span className="font-normal tabular-nums opacity-80">{perfectCount}</span>}
+            </Button>
+            <div className="relative col-span-2 min-w-44 flex-1 sm:w-44 sm:flex-none">
               <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
                 onChange={(e) => resetPageAfter(() => setQuery(e.target.value))}
-                placeholder="Tìm tên hoặc email…"
+                placeholder="Tìm tên, email…"
                 aria-label="Tìm nhân sự chốt công"
                 className="pl-9"
               />
             </div>
             <Select value={department} onValueChange={(next) => resetPageAfter(() => setDepartment(next))}>
-              <SelectTrigger aria-label="Lọc theo bộ phận" className="w-full min-w-0 sm:w-fit sm:min-w-44">
+              <SelectTrigger aria-label="Lọc theo bộ phận" className="w-full min-w-0 sm:w-fit sm:min-w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -234,7 +267,7 @@ export function MonthlyTimesheetsPage() {
               </SelectContent>
             </Select>
             <Select value={extra} onValueChange={(next) => resetPageAfter(() => setExtra(next))}>
-              <SelectTrigger aria-label="Lọc bổ sung" className="w-full min-w-0 sm:w-fit sm:min-w-44">
+              <SelectTrigger aria-label="Lọc bổ sung" className="w-full min-w-0 sm:w-fit sm:min-w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -268,7 +301,9 @@ export function MonthlyTimesheetsPage() {
             <p className="text-sm text-muted-foreground">
               {rows.length === 0
                 ? 'Tháng này chưa có nhân sự full-time nào.'
-                : 'Không có nhân sự phù hợp. Thử đổi từ khoá hoặc bộ lọc.'}
+                : perfectOnly && !report.monthEnded
+                  ? 'Tháng chưa kết thúc nên chưa xét chuyên cần.'
+                  : 'Không có nhân sự phù hợp. Thử đổi từ khoá hoặc bộ lọc.'}
             </p>
           </div>
         ) : !wide ? (

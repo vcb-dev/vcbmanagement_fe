@@ -80,7 +80,8 @@ function LeaveRequestsView() {
             <span className="hidden sm:inline">
               {' '}
               Duyệt nghỉ phép có trừ phép năm thì tự cộng vào phép tháng; đi muộn được duyệt thì trừ vào {LATE_EXCUSE_MINUTES}{' '}
-              phút đi muộn có phép mỗi tháng của người đó, hết thì vẫn tính đi muộn.
+              phút đi muộn có phép mỗi tháng của người đó, hết thì vẫn tính đi muộn; về sớm được duyệt thì trừ đúng số phút xin
+              trên đơn.
             </span>
           </>
         }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { PerfectAttendanceMark } from '@/features/perfect-attendance/PerfectAttendanceMark'
 import { formatDuration } from '@/lib/format'
 import { displayName } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
@@ -77,6 +78,7 @@ export function MonthlyTimesheetList({
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <Status row={row} />
+                  {row.perfectAttendance && <PerfectAttendanceMark />}
                   {manual && <Fact label="Công máy">{formatWorkdays(row.machineWorkdays)}</Fact>}
                   {row.missingPunchCount > 0 && (
                     <Fact label="Thiếu in/out" className={WARN}>

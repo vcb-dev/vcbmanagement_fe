@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, FilePen, Loader2, Megaphone, UserRound } from 'lucide-react'
+import { Award, Bell, BellOff, BellRing, Check, CircleCheck, CircleX, ClockPlus, FileClock, FilePen, Loader2, Megaphone, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -33,8 +33,15 @@ import {
   useMarkOvertimeResultsSeen,
   useOvertimeNotifications,
 } from '@/features/overtime-approvals/use-overtime-approvals'
+import { perfectAttendanceListLink, type PerfectAttendanceNotice } from '@/features/perfect-attendance/perfect-attendance.types'
+import {
+  PERFECT_ATTENDANCE_NOTICES_KEY,
+  PERFECT_ATTENDANCE_SEEN_KEY,
+  useMarkPerfectAttendanceSeen,
+  usePerfectAttendanceNotices,
+} from '@/features/perfect-attendance/use-perfect-attendance'
 import { getApiErrorMessage } from '@/lib/api-client'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatMonth } from '@/lib/format'
 import { STAFF_ROLES } from '@/lib/user-display'
 import { cn } from '@/lib/utils'
 
@@ -56,7 +63,7 @@ const readAckScope = (value: string | null): AckScope | null =>
  */
 const ANNOUNCEMENT_PARAM = 'announcement'
 /** Thao tác của chính chuông: không cần tự làm mới thêm lần nữa sau đó. */
-const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], ANNOUNCEMENT_ACK_KEY[0], 'leave-results-seen', 'overtime-results-seen'])
+const OWN_MUTATIONS = new Set<unknown>([PENDING_ACK_KEY[0], ANNOUNCEMENT_ACK_KEY[0], 'leave-results-seen', 'overtime-results-seen', PERFECT_ATTENDANCE_SEEN_KEY[0]])
 
 /** "chưa check-in ca sáng" khi còn chấm bù được, "không check-out ca tối" khi đã hết giờ (giống nội dung thông báo đẩy). */
 function missedText(i: { kind: MissedKind; shift: AlertShift; open: boolean }) {
@@ -76,6 +83,7 @@ type OvertimeResult = OvertimeNotifications['decided'][number]
  * Chuông thông báo ở góc trên, mọi vai trò. Số trên chuông là mọi việc đang chờ người dùng:
  * - Thông báo quan trọng của admin: phải mở, đọc hết và bấm Đã nhận từng cái mới chấm công được. Nhận rồi vẫn lưu ở cuối chuông.
  * - Chấm công của bạn: chưa check-in / quên check-out (nhắc lại mỗi 5 phút tới khi bấm Đã nhận).
+ * - Chuyên cần: đầu tháng, bạn đạt chuyên cần tháng trước; admin / quản lý / HR thêm số nhân sự đạt. Hết khi bấm Đã xem.
  * - Đơn của bạn: đơn xin phép vừa được duyệt / bị từ chối, hoặc đơn đã duyệt vừa bị sửa, chưa bấm Đã xem.
  * - Đơn chờ bạn duyệt: hết khi duyệt hoặc từ chối đơn (người duyệt; thay huy hiệu cũ trên menu).
  * - Tăng ca của bạn: kết quả duyệt tăng ca, chưa bấm Đã xem. Tăng ca chờ bạn duyệt: hết khi duyệt hoặc từ chối.
@@ -92,6 +100,8 @@ export function NotificationBell({ className }: { className?: string }) {
   const seen = useMarkLeaveResultsSeen()
   const { data: overtime } = useOvertimeNotifications()
   const overtimeSeen = useMarkOvertimeResultsSeen()
+  const { data: perfect } = usePerfectAttendanceNotices()
+  const perfectSeen = useMarkPerfectAttendanceSeen()
   const { data: announcements } = useMyAnnouncements()
   const [params, setParams] = useSearchParams()
   const [viewing, setViewing] = useState(() => params.get(ANNOUNCEMENT_PARAM))
@@ -120,6 +130,7 @@ export function NotificationBell({ className }: { className?: string }) {
       void queryClient.invalidateQueries({ queryKey: LEAVE_NOTIFICATIONS_KEY })
       void queryClient.invalidateQueries({ queryKey: OVERTIME_NOTIFICATIONS_KEY })
       void queryClient.invalidateQueries({ queryKey: MY_ANNOUNCEMENTS_KEY })
+      void queryClient.invalidateQueries({ queryKey: PERFECT_ATTENDANCE_NOTICES_KEY })
     }
     const onMessage = (event: MessageEvent) => {
       if ((event.data as { type?: unknown } | null)?.type === 'vcb-notice') refresh()
@@ -178,12 +189,14 @@ export function NotificationBell({ className }: { className?: string }) {
   const otResults = overtime?.decided ?? []
   const otReviews = overtime?.toReview.items ?? []
   const otReviewTotal = overtime?.toReview.total ?? 0
-  const ackable = reminders.length + alerts.length + results.length + otResults.length
+  const perfectNotices = perfect ?? []
+  const ackable = reminders.length + alerts.length + results.length + otResults.length + perfectNotices.length
   const count = unreadAnnouncements.length + ackable + reviewTotal + otReviewTotal
   const busyIds = new Set([
     ...(ack.isPending ? [...(ack.variables?.reminderIds ?? []), ...(ack.variables?.alertIds ?? [])] : []),
     ...(seen.isPending ? (seen.variables ?? results.map((r) => r.id)) : []),
     ...(overtimeSeen.isPending ? (overtimeSeen.variables ?? otResults.map((r) => r.id)) : []),
+    ...(perfectSeen.isPending ? (perfectSeen.variables ?? perfectNotices.map((n) => n.id)) : []),
   ])
   const toasted = useRef(new Set<string>())
   // Đang mở chuông hoặc đang đọc thông báo thì toast che mất nội dung; ở màn chấm công đã có khung nhắc xem thông báo.
@@ -226,6 +239,20 @@ export function NotificationBell({ className }: { className?: string }) {
           },
           cancel:
             r.open && pathname !== '/attendance' ? { label: 'Chấm công', onClick: () => navigate('/attendance') } : undefined,
+        }),
+      )
+    }
+    for (const n of perfect ?? []) {
+      const month = formatMonth(n.month).toLowerCase()
+      once(`perfect:${n.id}`, () =>
+        toast.success(n.kind === 'achieved' ? `Bạn đạt chuyên cần ${month}` : `${n.count} nhân sự đạt chuyên cần ${month}`, {
+          id: `perfect:${n.id}`,
+          description: n.kind === 'achieved' ? 'Đủ công chuẩn, không quên in/out, không đi muộn' : undefined,
+          duration: 8000,
+          action: {
+            label: 'Đã xem',
+            onClick: () => perfectSeen.mutate([n.id], { onError: (err) => toast.error(getApiErrorMessage(err)) }),
+          },
         }),
       )
     }
@@ -323,12 +350,13 @@ export function NotificationBell({ className }: { className?: string }) {
         toast.dismiss(id)
       }
     }
-  }, [announcements, quietAnnouncements, punch, leave, overtime, pathname, navigate, ack, seen, overtimeSeen])
+  }, [announcements, quietAnnouncements, punch, leave, overtime, perfect, pathname, navigate, ack, seen, overtimeSeen, perfectSeen])
 
   const onError = (err: unknown) => toast.error(getApiErrorMessage(err))
   const acknowledge = (input: { reminderIds?: string[]; alertIds?: string[] }) => ack.mutate(input, { onError })
   const markSeen = (ids?: string[]) => seen.mutate(ids, { onError })
   const markOvertimeSeen = (ids?: string[]) => overtimeSeen.mutate(ids, { onError })
+  const markPerfectSeen = (ids?: string[]) => perfectSeen.mutate(ids, { onError })
   const close = () => changeOpen(false)
   function changeOpen(next: boolean) {
     setOpen(next)
@@ -370,13 +398,14 @@ export function NotificationBell({ className }: { className?: string }) {
               variant="ghost"
               size="sm"
               className="text-primary pointer-coarse:h-11"
-              disabled={ack.isPending || seen.isPending || overtimeSeen.isPending}
+              disabled={ack.isPending || seen.isPending || overtimeSeen.isPending || perfectSeen.isPending}
               onClick={() => {
                 if (reminders.length || alerts.length) {
                   acknowledge({ reminderIds: reminders.map((r) => r.id), alertIds: alerts.map((a) => a.id) })
                 }
                 if (results.length) markSeen()
                 if (otResults.length) markOvertimeSeen()
+                if (perfectNotices.length) markPerfectSeen()
               }}
             >
               <Check data-icon="inline-start" />
@@ -406,6 +435,13 @@ export function NotificationBell({ className }: { className?: string }) {
                   ))}
                   {ackedReminders.map((r) => (
                     <ReminderRow key={r.id} item={r} acked onNavigate={close} />
+                  ))}
+                </Section>
+              )}
+              {perfectNotices.length > 0 && (
+                <Section title="Chuyên cần">
+                  {perfectNotices.map((n) => (
+                    <PerfectAttendanceRow key={n.id} item={n} busy={busyIds.has(n.id)} onSeen={() => markPerfectSeen([n.id])} onNavigate={close} />
                   ))}
                 </Section>
               )}
@@ -551,6 +587,59 @@ function ReminderRow({
         ) : null
       }
       action={acked ? <AckedMark /> : <AckButton busy={busy} onClick={onAck} />}
+    />
+  )
+}
+
+/** Đạt chuyên cần tháng trước (của mình), hoặc số nhân sự đạt (admin, quản lý, HR). */
+function PerfectAttendanceRow({
+  item,
+  busy,
+  onSeen,
+  onNavigate,
+}: {
+  item: PerfectAttendanceNotice
+  busy: boolean
+  onSeen: () => void
+  onNavigate: () => void
+}) {
+  const { data: me } = useMe()
+  const month = formatMonth(item.month).toLowerCase()
+  const own = item.kind === 'achieved'
+  // Trang Công của tôi chỉ có ở nhân viên / trưởng nhóm.
+  const link = !own ? perfectAttendanceListLink(item.month) : me && STAFF_ROLES.includes(me.role) ? `/my-timesheet?month=${item.month}` : null
+  return (
+    <Row
+      tone="success"
+      icon={<Award className="size-4" />}
+      title={
+        own ? (
+          <>
+            Bạn <span className="font-medium">đạt chuyên cần</span> {month}
+          </>
+        ) : (
+          <>
+            <span className="font-medium">{item.count} nhân sự</span> đạt chuyên cần {month}
+          </>
+        )
+      }
+      meta={formatDateTime(item.createdAt)}
+      extra={
+        <>
+          {own && (
+            <p className="text-xs">
+              Công máy {item.machineWorkdays.toLocaleString('vi-VN')} / {item.standardWorkdays.toLocaleString('vi-VN')} công chuẩn, không
+              quên in/out, không đi muộn.
+            </p>
+          )}
+          {link && (
+            <Link to={link} onClick={onNavigate} className="text-xs font-medium text-primary hover:underline">
+              {own ? 'Xem công tháng' : 'Xem danh sách'}
+            </Link>
+          )}
+        </>
+      }
+      action={<AckButton label="Đã xem" busy={busy} onClick={onSeen} />}
     />
   )
 }

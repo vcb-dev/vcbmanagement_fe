@@ -59,6 +59,8 @@ export interface FullTimeSummary {
    * tháng của `makeupFor`. Kinh doanh không áp dụng (rỗng). Máy chủ bản cũ không gửi.
    */
   makeups?: { date: string; makeupFor: string }[]
+  /** Đạt chuyên cần của tháng; null khi tháng chưa kết thúc nên chưa xét. Máy chủ bản cũ không gửi. */
+  perfectAttendance?: boolean | null
 }
 
 export interface SundayOvertimeStatus {
@@ -115,7 +117,7 @@ export interface LateLevelCount {
 
 export type ConfirmationStatus = 'pending' | 'confirmed' | 'disputed'
 
-/** Xác nhận công tháng của bản chốt toàn thời gian. */
+/** Xác nhận công tháng của bản chốt (toàn thời gian hoặc part-time). */
 export interface TimesheetConfirmation {
   status: ConfirmationStatus
   confirmedAt: string | null
@@ -130,8 +132,8 @@ export interface TimesheetConfirmation {
 export interface MyTimesheet {
   month: string
   /**
-   * Tháng đã có bản chốt công. Bản chốt toàn thời gian tự tạo và tự cập nhật theo chấm công,
-   * nên `false` chỉ còn khi tài khoản chưa có trong tháng đó, hoặc part-time chưa chốt.
+   * Tháng đã có bản chốt công. Bản chốt tự tạo và tự cập nhật theo chấm công,
+   * nên `false` chỉ còn khi tài khoản chưa có trong tháng đó, hoặc part-time chưa gán bộ phận.
    */
   closed: boolean
   profile: {
@@ -167,7 +169,7 @@ export interface MyTimesheet {
   leave: LeaveSummary | null
   sheet: PartTimeSheetRef | null
   live: PartTimeMonthSummary | null
-  /** null = part-time, hoặc tài khoản không có bản chốt của tháng này. */
+  /** null = tài khoản không có bản chốt của tháng này. */
   confirmation: TimesheetConfirmation | null
 }
 

@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { apiClient, getApiErrorMessage } from '@/lib/api-client'
 import type { Paginated } from '@/lib/pagination'
 import type {
-  CloseMonthResult,
   PartTimeDayView,
   PartTimeGridRow,
   PartTimeSheetRow,
@@ -38,26 +37,6 @@ export function usePartTimeGrid(params: PartTimeGridParams) {
     queryKey: ['part-time', 'grid', params],
     queryFn: () => get<Paginated<PartTimeGridRow>>('/timesheets/part-time/grid', { ...params }),
     placeholderData: (prev) => prev,
-  })
-}
-
-/** Chốt công tháng cho nhân sự part-time. */
-export function useCloseMonth() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (month: string) => {
-      const res = await apiClient.post<{ message?: string; data: CloseMonthResult }>(
-        '/timesheets/part-time/close',
-        { month },
-      )
-      return res.data
-    },
-    onSuccess: (data) => {
-      toast.success(data.message || 'Đã chốt công tháng')
-      void queryClient.invalidateQueries({ queryKey: ['part-time'] })
-      void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
   })
 }
 

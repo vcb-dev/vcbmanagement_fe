@@ -4,7 +4,6 @@ import { PaginationFooter } from '@/components/pagination-footer'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getApiErrorMessage } from '@/lib/api-client'
 import { todayYmd } from '@/lib/format'
-import { CloseMonthButton } from './CloseMonthButton'
 import { PartTimeSheetTable } from './PartTimeSheetTable'
 import { PartTimeUserSheet } from './PartTimeUserSheet'
 import { usePartTimeSheets } from './use-part-time-admin'
@@ -31,12 +30,11 @@ export function PartTimeClosingTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-muted-foreground">
-          Chốt số giờ làm việc, giải quyết khiếu nại và xem lịch sử chấm công từng nhân sự.
+          {month < currentMonth
+            ? 'Số liệu tự cập nhật theo chấm công. Tháng đã kết thúc, nhân viên tự xác nhận ở Công của tôi.'
+            : 'Số liệu tự cập nhật theo chấm công. Hết tháng nhân viên tự xác nhận ở Công của tôi.'}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <MonthNav month={month} max={currentMonth} onChange={onMonthChange} />
-          <CloseMonthButton month={month} className="pointer-coarse:h-10" />
-        </div>
+        <MonthNav month={month} max={currentMonth} onChange={onMonthChange} />
       </div>
 
       {isError ? (
