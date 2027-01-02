@@ -31,7 +31,7 @@ export function MyLeaveRequestsPage() {
     <PageContainer>
       <PageHeader
         title="Đơn xin phép"
-        description={`Xin nghỉ phép, đi muộn, về sớm hoặc làm việc ngoài văn phòng. Nghỉ phép có trừ phép năm được trừ khi đơn được duyệt; mỗi tháng có ${LATE_EXCUSE_MINUTES} phút đi muộn có phép, đơn đi muộn được duyệt trừ dần vào đó.`}
+        description={`Xin nghỉ phép, đi muộn, về sớm hoặc làm việc ngoài văn phòng. Nghỉ phép có trừ phép năm được trừ khi đơn được duyệt; mỗi tháng có ${LATE_EXCUSE_MINUTES} phút đi muộn có phép, đơn đi muộn được duyệt trừ dần vào đó; đơn về sớm được duyệt trừ đúng số phút xin trên đơn.`}
         actions={
           <Button onClick={() => setFormOpen(true)}>
             <Plus />

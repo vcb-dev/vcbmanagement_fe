@@ -1,4 +1,5 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { PERFECT_ATTENDANCE_RULE } from '@/features/perfect-attendance/perfect-attendance.types'
 
 const SOURCES = [
   ['Công máy, thiếu in/out, đi muộn', 'Tự động từ chấm công, tính lại mỗi lần tải trang'],
@@ -8,6 +9,7 @@ const SOURCES = [
   ['Phép', 'Quản lý nhập, ghi thẳng vào phép tháng của phép năm nên số phép còn lại tự trừ'],
   ['Tăng ca', 'Quản lý nhập theo từng ngày trong chi tiết từng người'],
   ['Tổng công', 'Công máy + làm online 80% lương + ngày lễ + phép, do hệ thống tự tính'],
+  ['Đạt chuyên cần', `${PERFECT_ATTENDANCE_RULE}. Xét khi tháng đã kết thúc; admin, quản lý không xét`],
   ['Bộ phận', 'Theo hồ sơ nhân sự hiện tại'],
 ] as const
 

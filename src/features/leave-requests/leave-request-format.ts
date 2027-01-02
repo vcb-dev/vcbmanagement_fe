@@ -33,7 +33,7 @@ export const TYPE_META: Record<LeaveRequestType, { label: string; hint: string; 
   },
   early_leave: {
     label: 'Về sớm',
-    hint: 'Ra về trước giờ hết ca',
+    hint: 'Được duyệt thì trừ đúng số phút xin',
     icon: LogOut,
     tone: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
   },

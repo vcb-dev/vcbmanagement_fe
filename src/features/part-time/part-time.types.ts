@@ -80,19 +80,8 @@ export interface PartTimeSheetRow {
     missingPunchCount: number
     onlineMonthly: boolean
   } | null
-  outdated: boolean
   openFeedbackCount: number
   skipReason: string | null
-}
-
-export interface CloseMonthResult {
-  closed: number
-  unchanged: number
-  skipped: {
-    userId: string
-    name: string
-    reason: string
-  }[]
 }
 
 export interface ShiftEntryInput {

@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronRight, Eye, MessageSquare } from 'lucide-react'
+import { ChevronRight, Eye, MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,7 +31,7 @@ function num(val: number): string {
   })
 }
 
-/** Nhãn trạng thái bản chốt, số phản hồi đang mở và cảnh báo lệch sau chốt. */
+/** Nhãn trạng thái bản chốt và số phản hồi đang mở. */
 function StatusBadges({ row }: { row: PartTimeSheetRow }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -58,15 +58,6 @@ function StatusBadges({ row }: { row: PartTimeSheetRow }) {
         </Badge>
       )}
 
-      {row.outdated && (
-        <Badge
-          variant="outline"
-          className="flex items-center gap-1 border-amber-500/30 bg-amber-500/10 text-xs font-normal text-amber-800 dark:text-amber-300"
-        >
-          <AlertTriangle className="h-3 w-3" />
-          <span>Lệch sau chốt</span>
-        </Badge>
-      )}
     </div>
   )
 }

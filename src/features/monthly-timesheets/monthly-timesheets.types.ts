@@ -16,6 +16,10 @@ export interface FullTimeTimesheetRow {
   lateCount: number
   /** Tổng phút đi muộn của tháng; đã trừ phần được miễn nhờ đơn xin đi muộn (quỹ 60 phút có phép mỗi tháng). */
   lateMinutes: number
+  /** Phút đi muộn đã trừ vào quỹ có phép của tháng. Máy chủ bản cũ không gửi. */
+  excusedLateMinutes?: number
+  /** Đạt chuyên cần (PERFECT_ATTENDANCE_RULE); null khi tháng chưa kết thúc nên chưa xét. Máy chủ bản cũ không gửi. */
+  perfectAttendance?: boolean | null
   // Quản lý nhập.
   offsiteWorkdays: number
   /** Công nghỉ lễ: máy chủ tự cộng 1 công mỗi ngày lễ chính của tháng (màn Ngày nghỉ & công chuẩn), quản lý sửa được. */
@@ -27,7 +31,7 @@ export interface FullTimeTimesheetRow {
   overtimeWorkdays: number
   /**
    * Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính: 0,25 công mỗi ca làm vào Chủ nhật, chỉ khi
-   * công đi làm (công máy + online, không gồm phép, ngày lễ) đủ công chuẩn Kinh doanh. Không cộng vào tổng công.
+   * tổng công (gồm cả phép, ngày lễ) đủ công chuẩn Kinh doanh. Không cộng vào tổng công.
    */
   sundayOvertimeWorkdays: number
   /** Công máy + làm online 80% lương + ngày lễ + phép. */
@@ -131,7 +135,7 @@ export const formatWorkdays = (value: number) => value.toLocaleString('vi-VN', {
 
 /** Giải thích tăng ca Chủ nhật (công) của Kinh doanh, dùng cho tiêu đề cột và chú thích. */
 export const SUNDAY_OVERTIME_HINT =
-  'Kinh doanh: 0,25 công mỗi ca làm vào Chủ nhật (1 ca 0,25 · 2 ca 0,5 · 3 ca 0,75), chỉ khi công đi làm (công máy + online, không tính phép, ngày lễ) đủ công chuẩn Kinh doanh = số ngày trong tháng − 4 − ngày lễ. Tự tính, không cộng vào tổng công'
+  'Kinh doanh: 0,25 công mỗi ca làm vào Chủ nhật (1 ca 0,25 · 2 ca 0,5 · 3 ca 0,75), chỉ khi tổng công (công máy + online + ngày lễ + phép) đủ công chuẩn Kinh doanh = số ngày trong tháng − 4 − ngày lễ. Tự tính, không cộng vào tổng công'
 
 /** Tăng ca tính bằng giờ, lưu tới 3 chữ số thập phân, vd 1,5 = 1 giờ 30 phút, 0,25 = 15 phút. */
 export const formatOvertime = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 3 })

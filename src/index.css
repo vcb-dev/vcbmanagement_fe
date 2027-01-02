@@ -179,3 +179,57 @@
   background-clip: text;
   pointer-events: none;
 }
+
+/*
+ * Popup chúc mừng đạt chuyên cần: huy chương thả xuống trên dải ruy băng, đung đưa tắt dần, rồi một vệt sáng lướt qua mặt.
+ * Chạy một lượt rồi đứng yên; máy bật giảm chuyển động thì hiện luôn trạng thái cuối.
+ */
+.award-type {
+  font-family: 'Noto Serif Display', var(--font-sans);
+  font-weight: 600;
+}
+.award-swing {
+  transform-origin: 50% 0;
+  animation: award-swing 1.9s both;
+}
+.award-sheen {
+  background: linear-gradient(100deg, transparent, rgb(255 250 235 / 0.75) 50%, transparent);
+  transform: translateX(-120%) rotate(12deg);
+  animation: award-sheen 1s cubic-bezier(0.45, 0, 0.3, 1) 1.25s both;
+}
+@keyframes award-swing {
+  0% {
+    transform: translateY(-85%) rotate(-10deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  26% {
+    transform: translateY(0) rotate(7deg);
+    animation-timing-function: ease-in-out;
+  }
+  48% {
+    transform: rotate(-4.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  68% {
+    transform: rotate(2.4deg);
+    animation-timing-function: ease-in-out;
+  }
+  86% {
+    transform: rotate(-0.9deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes award-sheen {
+  to {
+    transform: translateX(300%) rotate(12deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .award-swing,
+  .award-sheen {
+    animation: none;
+  }
+}

@@ -155,11 +155,8 @@ function LeaveDetail({ leave }: { leave: LeaveSummary }) {
 function sundayState(summary: FullTimeSummary, monthEnded: boolean) {
   const status = summary.sundayOvertime!
   const credited = summary.sundayOvertimeWorkdays
-  // Kinh doanh xét đủ công chuẩn theo công đi làm (công máy + online), không tính phép và ngày lễ. Máy chủ bản cũ so tổng công.
-  const progress =
-    status.workedWorkdays !== undefined && status.standardWorkdays !== undefined
-      ? `công đi làm ${num(status.workedWorkdays)}/${num(status.standardWorkdays)}, không tính phép, ngày lễ`
-      : `tổng công ${num(summary.totalWorkdays)}/${num(summary.standardWorkdays)}`
+  // Kinh doanh xét đủ công chuẩn theo tổng công: công máy + online + ngày lễ + phép.
+  const progress = `tổng công ${num(summary.totalWorkdays)}/${num(summary.standardWorkdays)}`
   if (status.shifts === 0 && credited === 0) {
     return { value: 0, pending: false, detail: monthEnded ? 'Tháng này không làm Chủ nhật.' : 'Tháng này chưa làm Chủ nhật.' }
   }
@@ -295,8 +292,8 @@ export function MonthStats({
       })
     }
 
-    // Tăng ca Chủ nhật (Kinh doanh): hiện khi đã có công, hoặc đang chờ đủ công chuẩn để được tính.
-    const sundayOf = (s: FullTimeSummary | null | undefined) => (s?.sundayOvertime ? sundayState(s, monthEnded) : null)
+    // Tăng ca Chủ nhật chỉ có ở Kinh doanh (`applies`): hiện khi đã có công, hoặc đang chờ đủ công chuẩn để được tính.
+    const sundayOf = (s: FullTimeSummary | null | undefined) => (s?.sundayOvertime?.applies ? sundayState(s, monthEnded) : null)
     if ((sundayOf(source?.fullTime)?.value ?? 0) > 0) {
       const sunday = sundayOf(fullTime)
       stats.push({
@@ -312,8 +309,8 @@ export function MonthStats({
             <p className="font-medium">Tăng ca Chủ nhật</p>
             <p className="mt-1 text-muted-foreground">{sunday.detail}</p>
             <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
-              Mỗi ca làm vào Chủ nhật được 0,25 công, tính khi công đi làm đủ công chuẩn (số ngày trong tháng − 4 − ngày lễ; nghỉ
-              phép cũng là ngày nghỉ). Không cộng vào tổng công.
+              Mỗi ca làm vào Chủ nhật được 0,25 công, tính khi tổng công (gồm cả phép, ngày lễ) đủ công chuẩn (số ngày trong tháng
+              − 4 − ngày lễ). Không cộng vào tổng công.
             </p>
           </>
         ) : undefined,

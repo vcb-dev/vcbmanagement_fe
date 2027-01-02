@@ -15,8 +15,12 @@ export function useMyTimesheet(month: string) {
   })
 }
 
-/** Xác nhận công tháng của chính mình. Lỗi (vd số vừa đổi) cũng tải lại để thấy số mới nhất. */
-export function useConfirmMyTimesheet() {
+/**
+ * Xác nhận công tháng của chính mình. Lỗi (vd số vừa đổi) cũng tải lại để thấy số mới nhất.
+ * `onConfirmed` chạy ngay khi máy chủ nhận, trước lúc tải lại: tải xong thì nút xác nhận biến mất, callback truyền ở `mutate`
+ * không còn được gọi.
+ */
+export function useConfirmMyTimesheet(onConfirmed: () => void) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (input: { month: string; version: string }) => {
@@ -26,6 +30,7 @@ export function useConfirmMyTimesheet() {
       )
       return res.data.data
     },
+    onSuccess: onConfirmed,
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] }),

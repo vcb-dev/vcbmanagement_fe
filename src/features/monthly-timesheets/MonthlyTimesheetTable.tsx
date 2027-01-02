@@ -1,6 +1,7 @@
 import { CircleCheck, PencilLine } from 'lucide-react'
 import { UserAvatar } from '@/components/layout/nav-user'
 import { Badge } from '@/components/ui/badge'
+import { PerfectAttendanceMark } from '@/features/perfect-attendance/PerfectAttendanceMark'
 import { formatDateTime, formatDayMonth } from '@/lib/format'
 import { LINE_BOTTOM, LINE_RIGHT, PERSON_RIGHT, SOFT_BOTTOM } from '@/lib/table-lines'
 import { displayName } from '@/lib/user-display'
@@ -213,6 +214,7 @@ export function MonthlyTimesheetTable({
                       <span className="hidden md:inline">{row.user.email}</span>
                     </span>
                   </span>
+                  {row.perfectAttendance && <PerfectAttendanceMark compact className="ml-auto" />}
                 </button>
               </td>
               <td className={cn(CELL, 'hidden text-xs text-muted-foreground md:table-cell')}>

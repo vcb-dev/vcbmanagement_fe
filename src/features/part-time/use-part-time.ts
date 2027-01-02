@@ -37,17 +37,21 @@ export function useSheetFeedbacks(
 export function useConfirmSheet() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, version }: { id: string; version: string }) => {
       const res = await apiClient.post<{ message?: string; data: unknown }>(
         `/timesheets/part-time/${id}/confirm`,
+        { version },
       )
       return res.data
     },
     onSuccess: (data) => {
       toast.success(data.message || 'Đã xác nhận công tháng')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err)),
+    // Lỗi (vd số vừa đổi) cũng tải lại để thấy số mới nhất.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['attendance', 'my-timesheet'] })
       void queryClient.invalidateQueries({ queryKey: ['part-time'] })
     },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
   })
 }

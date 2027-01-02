@@ -131,7 +131,7 @@ export const NAV_GROUPS: NavGroup[] = [
         title: 'Công part-time',
         url: '/part-time-timesheets',
         icon: ClipboardCheck,
-        description: 'Chốt công và trao đổi với nhân viên part-time',
+        description: 'Công tháng của nhân sự part-time, tự cập nhật theo chấm công',
         roles: MANAGER_ROLES,
       },
     ],

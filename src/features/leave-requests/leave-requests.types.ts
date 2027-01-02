@@ -110,6 +110,8 @@ export interface LeaveRequestDetail extends LeaveRequest {
     excuseQuotaLeft: number
     excuseQuota: number
     earlyMinutes: number | null
+    /** Phút về sớm còn tính khi đơn về sớm được duyệt (trừ số phút trên đơn). Máy chủ bản cũ không gửi. */
+    countedEarlyMinutes?: number | null
   } | null
   canCancel: boolean
   canApprove: boolean
