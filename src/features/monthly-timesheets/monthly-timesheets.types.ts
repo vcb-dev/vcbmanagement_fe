@@ -30,11 +30,13 @@ export interface FullTimeTimesheetRow {
   /** Tổng các ngày tăng ca, không cộng vào tổng công. */
   overtimeWorkdays: number
   /**
-   * Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính: 0,25 công mỗi ca làm vào Chủ nhật, chỉ khi
-   * tổng công (gồm cả phép, ngày lễ) đủ công chuẩn Kinh doanh. Không cộng vào tổng công.
+   * Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính: 0,25 công mỗi ca làm vào Chủ nhật, bù vào tổng
+   * công cho đủ công chuẩn trước (`sundayAddedWorkdays`); đây là phần dư, không cộng vào tổng công.
    */
   sundayOvertimeWorkdays: number
-  /** Công máy + làm online 80% lương + ngày lễ + phép. */
+  /** Phần công tăng ca Chủ nhật đã bù vào tổng công vì chưa đủ công chuẩn. Máy chủ bản cũ không gửi. */
+  sundayAddedWorkdays?: number
+  /** Công máy + làm online 80% lương + ngày lễ + phép + phần tăng ca Chủ nhật bù cho đủ công chuẩn (Kinh doanh). */
   totalWorkdays: number
   /** Phép năm của năm bản chốt; null = chưa có dòng phép năm, chưa ghi được công phép. */
   leave: {
@@ -135,7 +137,7 @@ export const formatWorkdays = (value: number) => value.toLocaleString('vi-VN', {
 
 /** Giải thích tăng ca Chủ nhật (công) của Kinh doanh, dùng cho tiêu đề cột và chú thích. */
 export const SUNDAY_OVERTIME_HINT =
-  'Kinh doanh: 0,25 công mỗi ca làm vào Chủ nhật (1 ca 0,25 · 2 ca 0,5 · 3 ca 0,75), chỉ khi tổng công (công máy + online + ngày lễ + phép) đủ công chuẩn Kinh doanh = số ngày trong tháng − 4 − ngày lễ. Tự tính, không cộng vào tổng công'
+  'Kinh doanh: 0,25 công mỗi ca làm vào Chủ nhật (1 ca 0,25 · 2 ca 0,5 · 3 ca 0,75), bù vào tổng công tới khi đủ công chuẩn (số ngày trong tháng − 4 − ngày lễ), phần dư mới là Tăng ca CN. Tự tính'
 
 /** Tăng ca tính bằng giờ, lưu tới 3 chữ số thập phân, vd 1,5 = 1 giờ 30 phút, 0,25 = 15 phút. */
 export const formatOvertime = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 3 })

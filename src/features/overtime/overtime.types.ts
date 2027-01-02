@@ -8,7 +8,7 @@ export interface OvertimeRow {
   department: { id: string; name: string } | null
   /** Tổng giờ tăng ca của tháng, không cộng vào tổng công. */
   overtimeWorkdays: number
-  /** Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), tự tính ở bản chốt; không cộng vào tổng công. */
+  /** Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ) còn dư sau khi bù đủ công chuẩn, tự tính ở bản chốt. */
   sundayOvertimeWorkdays: number
   /** Chỉ các ngày có tăng ca, tăng dần theo ngày; `workdays` là số giờ (tên field giữ từ trước). */
   days: { date: string; workdays: number }[]

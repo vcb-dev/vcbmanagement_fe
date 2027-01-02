@@ -99,6 +99,7 @@ export function MonthlyTimesheetList({
                     </Fact>
                   )}
                   {row.overtimeWorkdays > 0 && <Fact label="Tăng ca">{formatOvertime(row.overtimeWorkdays)} giờ</Fact>}
+                  {!!row.sundayAddedWorkdays && <Fact label="CN bù công chuẩn">{formatWorkdays(row.sundayAddedWorkdays)} công</Fact>}
                   {row.sundayOvertimeWorkdays > 0 && (
                     <Fact label="Tăng ca CN">{formatWorkdays(row.sundayOvertimeWorkdays)} công</Fact>
                   )}

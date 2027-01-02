@@ -53,8 +53,8 @@ interface StatDef {
   extra?: string
   tone?: Tone
   loading?: boolean
-  /** Dòng nhỏ dưới số, chỉ dùng khi thật cần (tăng ca Chủ nhật đang chờ đủ công chuẩn). */
-  note?: ReactNode
+  /** Dòng nhỏ dưới số, chỉ dùng khi thật cần (phần tăng ca Chủ nhật đã bù vào tổng công). */
+  note?: string
   /** Bấm để lọc lịch. */
   onClick?: () => void
   /** Bấm để mở chi tiết. */
@@ -87,10 +87,16 @@ function StatBody({ stat }: { stat: StatDef }) {
           <span className={cn('text-xl leading-7 font-semibold tracking-tight', TONE[stat.tone ?? 'default'])}>{stat.value}</span>
           {stat.unit && <span className="text-sm text-muted-foreground">{stat.unit}</span>}
           {stat.extra && <span className="text-xs whitespace-nowrap text-muted-foreground">{stat.extra}</span>}
-          {stat.detail && <ChevronDown className="size-3.5 self-center text-muted-foreground" aria-hidden />}
+          {stat.detail && !stat.note && <ChevronDown className="size-3.5 self-center text-muted-foreground" aria-hidden />}
         </span>
       )}
-      {!stat.loading && stat.note}
+      {!stat.loading && stat.note && (
+        // Ô bấm được thì mũi tên nằm cạnh dòng này, để hàng số ở ô hẹp (điện thoại) không phải xuống dòng.
+        <span className="mt-0.5 flex max-w-full items-center gap-x-0.5 text-[11px] leading-4 text-muted-foreground tabular-nums">
+          {stat.note}
+          {stat.detail && <ChevronDown className="size-3 shrink-0" aria-hidden />}
+        </span>
+      )}
     </>
   )
 }
@@ -151,22 +157,24 @@ function LeaveDetail({ leave }: { leave: LeaveSummary }) {
   )
 }
 
-/** Tăng ca Chủ nhật (công) của Kinh doanh: số đang có và vì sao chưa có. */
-function sundayState(summary: FullTimeSummary, monthEnded: boolean) {
-  const status = summary.sundayOvertime!
-  const credited = summary.sundayOvertimeWorkdays
-  // Kinh doanh xét đủ công chuẩn theo tổng công: công máy + online + ngày lễ + phép.
-  const progress = `tổng công ${num(summary.totalWorkdays)}/${num(summary.standardWorkdays)}`
-  if (status.shifts === 0 && credited === 0) {
-    return { value: 0, pending: false, detail: monthEnded ? 'Tháng này không làm Chủ nhật.' : 'Tháng này chưa làm Chủ nhật.' }
-  }
-  if (status.reachedStandard || credited > 0) {
-    return { value: credited || status.potentialWorkdays, pending: false, detail: `${status.shifts} ca vào Chủ nhật, đã đủ công chuẩn.` }
-  }
-  if (monthEnded) {
-    return { value: 0, pending: false, detail: `Không đủ công chuẩn (${progress}) nên ${status.shifts} ca Chủ nhật không được tính.` }
-  }
-  return { value: status.potentialWorkdays, pending: true, detail: `${status.shifts} ca vào Chủ nhật, đang ${progress}.` }
+/** Tăng ca Chủ nhật của Kinh doanh: mấy ca, bao nhiêu công bù vào tổng công, bao nhiêu công dư. */
+function SundayDetail({ summary }: { summary: FullTimeSummary }) {
+  const added = summary.sundayAddedWorkdays ?? 0
+  const status = summary.sundayOvertime
+  return (
+    <>
+      <p className="font-medium">Tăng ca Chủ nhật</p>
+      <dl className="mt-2 space-y-1.5">
+        {status && <Row label={`${status.shifts} ca Chủ nhật`} value={`${num(status.potentialWorkdays)} công`} />}
+        <Row label="Bù vào tổng công" value={`${num(added)} công`} />
+        <Row label="Còn dư, tính tăng ca" value={`${num(summary.sundayOvertimeWorkdays)} công`} />
+      </dl>
+      <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+        Mỗi ca làm vào Chủ nhật được 0,25 công. Chưa đủ {num(summary.standardWorkdays)} công chuẩn thì bù vào tổng công trước, đủ
+        rồi phần dư mới là tăng ca.
+      </p>
+    </>
+  )
 }
 
 /**
@@ -174,13 +182,13 @@ function sundayState(summary: FullTimeSummary, monthEnded: boolean) {
  * Toàn thời gian: các mục của Chốt công tháng, cùng số với bản chốt (`/timesheets/me`). Công máy, đi muộn, không in/out và
  * phép năm còn luôn hiện; tổng công, làm online 80% lương, ngày lễ, phép, tăng ca, tăng ca Chủ nhật, xin phép chỉ hiện
  * khi khác 0. Part-time: ngày công, giờ làm, đi muộn, không in/out.
- * Đi muộn / không in/out / tăng ca bấm để lọc lịch; phép năm và tăng ca Chủ nhật bấm để xem chi tiết.
+ * Đi muộn / không in/out / tăng ca bấm để lọc lịch; phép năm, tăng ca Chủ nhật và tổng công có
+ * tăng ca Chủ nhật bù vào thì bấm để xem chi tiết.
  */
 export function MonthStats({
   month,
   data,
   layout,
-  monthEnded,
   attentionDays,
   onShowDays,
 }: {
@@ -189,7 +197,6 @@ export function MonthStats({
   data: MyTimesheet | null
   /** Bản gần nhất đã có (có thể của tháng trước), để giữ bố cục ổn định trong lúc tải. */
   layout: MyTimesheet | undefined
-  monthEnded: boolean
   /** Số ngày cần chú ý trên lịch (đi muộn, về sớm, thiếu chấm). */
   attentionDays: number
   onShowDays: (filter: LedgerFilter) => void
@@ -253,15 +260,20 @@ export function MonthStats({
 
     if (nonZero((s) => s.totalWorkdays)) {
       const standard = source?.fullTime?.standardWorkdays
+      const sundayAdded = fullTime?.sundayAddedWorkdays ?? 0
       stats.push({
         key: 'total',
         label: 'Tổng công',
         value: num(fullTime?.totalWorkdays ?? 0),
         unit: standard === undefined ? 'công' : `/ ${num(standard)} công`,
         loading: sheetLoading,
+        note: sundayAdded > 0 ? `Gồm ${num(sundayAdded)} CN` : undefined,
+        detail: fullTime && sundayAdded > 0 ? <SundayDetail summary={fullTime} /> : undefined,
         hint:
           `Tổng công / ${standard ?? '…'} công chuẩn. Tổng công = công máy + làm online 80% lương + ngày lễ + phép; tăng ca, xin phép không cộng vào` +
-          (source?.fullTime?.sundayOvertime?.applies ? '. Kinh doanh: công chuẩn = số ngày trong tháng − 4 − ngày lễ' : ''),
+          (source?.fullTime?.sundayOvertime?.applies
+            ? '. Kinh doanh: công chuẩn = số ngày trong tháng − 4 − ngày lễ; chưa đủ thì tăng ca Chủ nhật bù vào tổng công'
+            : ''),
       })
     }
     stats.push(workdays('machine', 'Công máy', (s) => s.machineWorkdays, 'Theo chấm công: ca có giờ vào hoặc giờ ra được 0,5 công'))
@@ -292,28 +304,16 @@ export function MonthStats({
       })
     }
 
-    // Tăng ca Chủ nhật chỉ có ở Kinh doanh (`applies`): hiện khi đã có công, hoặc đang chờ đủ công chuẩn để được tính.
-    const sundayOf = (s: FullTimeSummary | null | undefined) => (s?.sundayOvertime?.applies ? sundayState(s, monthEnded) : null)
-    if ((sundayOf(source?.fullTime)?.value ?? 0) > 0) {
-      const sunday = sundayOf(fullTime)
+    // Chỉ Kinh doanh có: phần dư sau khi bù đủ công chuẩn. Bù hết vào tổng công thì xem ở ô Tổng công.
+    if (nonZero((s) => s.sundayOvertimeWorkdays)) {
       stats.push({
         key: 'sunday',
         label: 'Tăng ca CN',
-        value: num(sunday?.value ?? 0),
+        value: num(fullTime?.sundayOvertimeWorkdays ?? 0),
         unit: 'công',
-        tone: !sunday || sunday.value === 0 || sunday.pending ? 'muted' : 'default',
-        loading: sheetLoading || !sunday,
-        note: sunday?.pending ? <span className="mt-0.5 text-[11px] leading-4 text-amber-700 dark:text-amber-400">Chờ đủ công chuẩn</span> : undefined,
-        detail: sunday ? (
-          <>
-            <p className="font-medium">Tăng ca Chủ nhật</p>
-            <p className="mt-1 text-muted-foreground">{sunday.detail}</p>
-            <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
-              Mỗi ca làm vào Chủ nhật được 0,25 công, tính khi tổng công (gồm cả phép, ngày lễ) đủ công chuẩn (số ngày trong tháng
-              − 4 − ngày lễ). Không cộng vào tổng công.
-            </p>
-          </>
-        ) : undefined,
+        tone: fullTime?.sundayOvertimeWorkdays ? 'default' : 'muted',
+        loading: sheetLoading,
+        detail: fullTime ? <SundayDetail summary={fullTime} /> : undefined,
         hint: 'Tăng ca Chủ nhật: xem chi tiết',
       })
     }

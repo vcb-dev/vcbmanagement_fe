@@ -96,6 +96,7 @@ function columnsOf(report: FullTimeTimesheetReport): Column[] {
     { head: 'Thiếu in/out\n(lần)', width: 16, group: 'auto', cell: (r, _, band) => numberCell(r.missingPunchCount, band) },
     { head: 'Đi muộn\n(lần)', width: 12, group: 'auto', cell: (r, _, band) => numberCell(r.lateCount, band) },
     { head: 'Đi muộn\n(phút)', width: 12, group: 'auto', cell: (r, _, band) => numberCell(r.lateMinutes, band) },
+    { head: 'CN bù\ncông chuẩn', width: 15, group: 'auto', cell: (r, _, band) => numberCell(r.sundayAddedWorkdays ?? 0, band) },
     { head: 'Tăng ca CN\n(công)', width: 15, group: 'auto', cell: (r, _, band) => numberCell(r.sundayOvertimeWorkdays, band) },
     { head: 'Online\n80%', width: 11, group: 'manual', cell: (r, _, band) => numberCell(r.offsiteWorkdays, band) },
     { head: 'Ngày\nlễ', width: 10, group: 'manual', cell: (r, _, band) => numberCell(r.holidayWorkdays, band) },
@@ -219,8 +220,8 @@ export function buildMonthlySheet(
     [
       {
         value:
-          'Ghi chú: Tổng công = Công máy + Online 80% + Ngày lễ + Phép. Xin phép, tăng ca (giờ) và tăng ca Chủ nhật không cộng vào ' +
-          'tổng công. Online 80% tự cộng theo đơn đã duyệt, Ngày lễ tự cộng 1 công mỗi ngày lễ chính; quản lý sửa được. ' +
+          'Ghi chú: Tổng công = Công máy + CN bù công chuẩn + Online 80% + Ngày lễ + Phép. Xin phép, tăng ca (giờ) và Tăng ca CN không ' +
+          'cộng vào tổng công. Kinh doanh được 0,25 công mỗi ca Chủ nhật: bù cho đủ công chuẩn trước, dư mới là Tăng ca CN. Online 80% tự cộng theo đơn đã duyệt, Ngày lễ tự cộng 1 công mỗi ngày lễ chính; quản lý sửa được. ' +
           'Đi muộn (phút) đã trừ phần được miễn nhờ đơn xin đi muộn (60 phút có phép mỗi tháng). Dấu "–" là 0.',
         style: { color: MUTED, wrap: true, vAlign: 'top', align: 'left', indent: 1 },
       },
@@ -244,7 +245,7 @@ export function buildMonthlySheet(
       [HEAD_ROW + 1]: 30,
       [HEAD_ROW + 2]: 58,
       [NOTE_ROW]: 14,
-      [NOTE_ROW + 1]: 52,
+      [NOTE_ROW + 1]: 76,
     },
     merges,
     freeze: { rows: HEAD_ROW + 2, columns: 2 },

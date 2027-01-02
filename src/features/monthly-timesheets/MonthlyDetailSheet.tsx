@@ -296,7 +296,9 @@ export function MonthlyDetailSheet({
             </div>
             {row.perfectAttendance && <PerfectAttendanceMark />}
             <p className="text-xs text-muted-foreground">
-              Tổng công = công máy + làm online 80% lương + ngày lễ + phép. Xin phép và tăng ca ghi riêng, không cộng vào.
+              Tổng công = công máy + làm online 80% lương + ngày lễ + phép
+              {row.sundayAddedWorkdays ? ` + ${formatWorkdays(row.sundayAddedWorkdays)} công tăng ca Chủ nhật bù cho đủ công chuẩn` : ''}. Xin
+              phép và tăng ca (giờ) ghi riêng, không cộng vào.
             </p>
           </section>
 
@@ -318,6 +320,7 @@ export function MonthlyDetailSheet({
               <Metric
                 label="Tăng ca Chủ nhật"
                 value={`${formatWorkdays(row.sundayOvertimeWorkdays)} công`}
+                hint={row.sundayAddedWorkdays ? `Đã bù ${formatWorkdays(row.sundayAddedWorkdays)} công vào tổng công` : undefined}
                 tone={row.sundayOvertimeWorkdays ? 'text-primary' : undefined}
               />
             </div>

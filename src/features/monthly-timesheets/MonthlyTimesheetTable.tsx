@@ -141,7 +141,7 @@ export function MonthlyTimesheetTable({
               rowSpan={2}
               scope="col"
               className={HEAD}
-              title="Công máy + làm online 80% lương + ngày lễ + phép. Tăng ca không cộng vào"
+              title="Công máy + làm online 80% lương + ngày lễ + phép. Kinh doanh chưa đủ công chuẩn thì cộng thêm tăng ca Chủ nhật. Tăng ca (giờ) không cộng vào"
             >
               Tổng công
               <span className={SUB}>
@@ -278,6 +278,14 @@ export function MonthlyTimesheetTable({
                 {row.standardWorkdays !== undefined && row.standardWorkdays !== standardWorkdays && (
                   <span className="ml-1 text-xs font-normal text-muted-foreground" title="Công chuẩn riêng của người này (Kinh doanh)">
                     / {formatWorkdays(row.standardWorkdays)}
+                  </span>
+                )}
+                {!!row.sundayAddedWorkdays && (
+                  <span
+                    className="block text-[11px] leading-4 font-normal whitespace-nowrap text-muted-foreground"
+                    title="Tăng ca Chủ nhật bù vào tổng công vì chưa đủ công chuẩn"
+                  >
+                    gồm {formatWorkdays(row.sundayAddedWorkdays)} CN
                   </span>
                 )}
               </td>

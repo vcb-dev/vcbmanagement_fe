@@ -411,8 +411,8 @@ function CalendarEditor({
             )}
             <p className="text-xs leading-5 text-muted-foreground">
               Dùng ở Chốt công tháng và Công của tôi. Chủ nhật đi làm là làm bù: ngày được bù thành ngày nghỉ bù, công Chủ nhật đó
-              tính vào tháng của ngày được bù, đơn xin phép ngày đó tính như ngày thường. Kinh doanh không áp dụng làm bù; đủ công
-              chuẩn (tính theo tổng công, gồm cả phép, ngày lễ) thì mỗi ca làm Chủ nhật được thêm 0,25 công tăng ca.
+              tính vào tháng của ngày được bù, đơn xin phép ngày đó tính như ngày thường. Kinh doanh không áp dụng làm bù; mỗi ca
+              làm Chủ nhật được thêm 0,25 công, bù vào tổng công cho đủ công chuẩn trước, phần dư là tăng ca Chủ nhật.
             </p>
           </div>
         </section>

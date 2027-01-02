@@ -304,7 +304,6 @@ function MyTimesheetView() {
             month={month}
             data={data}
             layout={sheet.data}
-            monthEnded={month < currentMonth}
             attentionDays={attentionCount}
             onShowDays={showDays}
           />
