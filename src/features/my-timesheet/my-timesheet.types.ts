@@ -41,9 +41,11 @@ export interface FullTimeSummary {
   overtimeWorkdays: number
   /** Tăng ca từng ngày do quản lý nhập (giờ), cộng lại bằng `overtimeWorkdays`. */
   overtimeDays: OvertimeDay[]
-  /** Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ), không cộng vào tổng công. */
+  /** Công tăng ca Chủ nhật của Kinh doanh (công, không phải giờ) còn dư sau khi đủ công chuẩn, không cộng vào tổng công. */
   sundayOvertimeWorkdays: number
-  /** Tăng ca Chủ nhật đang ở đâu, để giải thích vì sao có hoặc chưa có. Máy chủ bản cũ chưa trả trường này. */
+  /** Phần công tăng ca Chủ nhật đã bù vào tổng công vì chưa đủ công chuẩn. Máy chủ bản cũ không gửi. */
+  sundayAddedWorkdays?: number
+  /** Các ca Chủ nhật của tháng, để giải thích tăng ca Chủ nhật. Máy chủ bản cũ chưa trả trường này. */
   sundayOvertime?: SundayOvertimeStatus
   totalWorkdays: number
   /** Công chuẩn: số ngày đi làm theo lịch ngày nghỉ của tháng; Kinh doanh = số ngày trong tháng − 4 − số ngày lễ chính. */
@@ -68,10 +70,8 @@ export interface SundayOvertimeStatus {
   applies: boolean
   /** Số ca có chấm công vào Chủ nhật trong tháng. */
   shifts: number
-  /** Công tăng ca của các ca đó (0,25 công mỗi ca), được tính khi đủ công chuẩn. */
+  /** Công tăng ca của các ca đó (0,25 công mỗi ca), gồm phần bù vào tổng công và phần dư. */
   potentialWorkdays: number
-  /** Tổng công (`totalWorkdays`, gồm cả phép, ngày lễ) đã đủ công chuẩn Kinh doanh (`standardWorkdays`). */
-  reachedStandard: boolean
 }
 
 export interface OvertimeDay {

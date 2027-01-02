@@ -105,8 +105,8 @@ export function OvertimePage() {
           {report && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <RefreshCw className={isFetching ? 'size-3 animate-spin' : 'size-3'} />
-              Nhân sự full-time, tính bằng giờ; tăng ca Chủ nhật của Kinh doanh tính bằng công, tự tính. Tăng ca không cộng
-              vào tổng công. Tải lúc {loadedAt(dataUpdatedAt)}
+              Nhân sự full-time, tính bằng giờ; tăng ca Chủ nhật của Kinh doanh tính bằng công, tự tính, là phần dư sau
+              khi bù đủ công chuẩn. Tải lúc {loadedAt(dataUpdatedAt)}
             </p>
           )}
         </div>

@@ -84,7 +84,7 @@ function legendLabel(tone: Tone, variant: LedgerVariant): string {
   const labels: Record<Tone, string> = {
     ok: full ? 'Có công' : 'Có làm',
     warn: 'Muộn, về sớm',
-    error: full ? 'Không check-in/check-out' : 'Thiếu giờ',
+    error: full ? 'Thiếu check-in hoặc check-out' : 'Thiếu giờ',
     muted: full ? 'Chưa có công' : 'Không làm',
     info: 'Online',
     ot: 'Tăng ca',

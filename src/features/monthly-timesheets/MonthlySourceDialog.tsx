@@ -8,7 +8,8 @@ const SOURCES = [
   ['Ngày lễ', 'Tự cộng 1 công mỗi ngày lễ chính đánh dấu ở màn Ngày nghỉ & công chuẩn; quản lý sửa được trên bảng hoặc trong chi tiết từng người (vd người vào làm sau ngày lễ)'],
   ['Phép', 'Quản lý nhập, ghi thẳng vào phép tháng của phép năm nên số phép còn lại tự trừ'],
   ['Tăng ca', 'Quản lý nhập theo từng ngày trong chi tiết từng người'],
-  ['Tổng công', 'Công máy + làm online 80% lương + ngày lễ + phép, do hệ thống tự tính'],
+  ['Tăng ca Chủ nhật', 'Chỉ Kinh doanh, tự tính: 0,25 công mỗi ca làm vào Chủ nhật. Chưa đủ công chuẩn thì bù vào tổng công trước, phần dư hiện ở cột Tăng ca CN'],
+  ['Tổng công', 'Công máy + làm online 80% lương + ngày lễ + phép, do hệ thống tự tính; Kinh doanh chưa đủ công chuẩn thì cộng thêm tăng ca Chủ nhật'],
   ['Đạt chuyên cần', `${PERFECT_ATTENDANCE_RULE}. Xét khi tháng đã kết thúc; admin, quản lý không xét`],
   ['Bộ phận', 'Theo hồ sơ nhân sự hiện tại'],
 ] as const
@@ -35,7 +36,7 @@ export function MonthlySourceDialog({ onClose }: { onClose: () => void }) {
             Ca nào có chấm công (giờ vào hoặc giờ ra) được 0,5 công. Ca chỉ có một mốc vẫn được tính công nhưng ghi là một lần
             thiếu in/out. Hôm nay chỉ tính ca không chấm bù được nữa (vd đã vào ca chiều mà chưa ra ca sáng).
           </li>
-          <li>Xin phép và tăng ca ghi riêng, không cộng vào tổng công.</li>
+          <li>Xin phép và tăng ca (giờ) ghi riêng, không cộng vào tổng công.</li>
         </ul>
       </DialogContent>
     </Dialog>

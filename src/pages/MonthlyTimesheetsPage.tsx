@@ -330,7 +330,7 @@ function MonthlyTimesheetsView() {
               {filtered.length} nhân sự
             </span>
             <p className="hidden min-w-0 flex-1 text-center xl:block">
-              Bấm vào ô của nhóm Quản lý nhập để sửa · Xin phép và tăng ca không cộng vào tổng công
+              Bấm vào ô của nhóm Quản lý nhập để sửa · Xin phép và tăng ca (giờ) không cộng vào tổng công
             </p>
             <PaginationBar page={currentPage} pageCount={pageCount} onChange={setPage} />
           </div>
