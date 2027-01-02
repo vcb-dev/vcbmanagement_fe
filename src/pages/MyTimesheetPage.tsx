@@ -201,7 +201,7 @@ function MyTimesheetView() {
     if (!data?.fullTime) return
     const { machineWorkdays, standardWorkdays } = data.fullTime
     setCelebration({ month, machineWorkdays, standardWorkdays, open: true })
-    const noticeIds = (perfectNotices ?? []).filter((n) => n.kind === 'achieved' && n.month === month).map((n) => n.id)
+    const noticeIds = (perfectNotices ?? []).filter((n) => n.month === month).map((n) => n.id)
     if (noticeIds.length) perfectSeen.mutate(noticeIds)
   }
 

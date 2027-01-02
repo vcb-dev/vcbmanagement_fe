@@ -33,7 +33,7 @@ import {
   useMarkOvertimeResultsSeen,
   useOvertimeNotifications,
 } from '@/features/overtime-approvals/use-overtime-approvals'
-import { perfectAttendanceListLink, type PerfectAttendanceNotice } from '@/features/perfect-attendance/perfect-attendance.types'
+import type { PerfectAttendanceNotice } from '@/features/perfect-attendance/perfect-attendance.types'
 import {
   PERFECT_ATTENDANCE_NOTICES_KEY,
   PERFECT_ATTENDANCE_SEEN_KEY,
@@ -245,9 +245,9 @@ export function NotificationBell({ className }: { className?: string }) {
     for (const n of perfect ?? []) {
       const month = formatMonth(n.month).toLowerCase()
       once(`perfect:${n.id}`, () =>
-        toast.success(n.kind === 'achieved' ? `Bạn đạt chuyên cần ${month}` : `${n.count} nhân sự đạt chuyên cần ${month}`, {
+        toast.success(`Bạn đạt chuyên cần ${month}`, {
           id: `perfect:${n.id}`,
-          description: n.kind === 'achieved' ? 'Đủ công chuẩn, không quên in/out, không đi muộn' : undefined,
+          description: 'Đủ công chuẩn, không quên in/out, không đi muộn',
           duration: 8000,
           action: {
             label: 'Đã xem',
@@ -591,7 +591,7 @@ function ReminderRow({
   )
 }
 
-/** Đạt chuyên cần tháng trước (của mình), hoặc số nhân sự đạt (admin, quản lý, HR). */
+/** Mình đạt chuyên cần tháng trước. */
 function PerfectAttendanceRow({
   item,
   busy,
@@ -605,36 +605,27 @@ function PerfectAttendanceRow({
 }) {
   const { data: me } = useMe()
   const month = formatMonth(item.month).toLowerCase()
-  const own = item.kind === 'achieved'
   // Trang Công của tôi chỉ có ở nhân viên / trưởng nhóm.
-  const link = !own ? perfectAttendanceListLink(item.month) : me && STAFF_ROLES.includes(me.role) ? `/my-timesheet?month=${item.month}` : null
+  const link = me && STAFF_ROLES.includes(me.role) ? `/my-timesheet?month=${item.month}` : null
   return (
     <Row
       tone="success"
       icon={<Award className="size-4" />}
       title={
-        own ? (
-          <>
-            Bạn <span className="font-medium">đạt chuyên cần</span> {month}
-          </>
-        ) : (
-          <>
-            <span className="font-medium">{item.count} nhân sự</span> đạt chuyên cần {month}
-          </>
-        )
+        <>
+          Bạn <span className="font-medium">đạt chuyên cần</span> {month}
+        </>
       }
       meta={formatDateTime(item.createdAt)}
       extra={
         <>
-          {own && (
-            <p className="text-xs">
-              Công máy {item.machineWorkdays.toLocaleString('vi-VN')} / {item.standardWorkdays.toLocaleString('vi-VN')} công chuẩn, không
-              quên in/out, không đi muộn.
-            </p>
-          )}
+          <p className="text-xs">
+            Công máy {item.machineWorkdays.toLocaleString('vi-VN')} / {item.standardWorkdays.toLocaleString('vi-VN')} công chuẩn, không quên
+            in/out, không đi muộn.
+          </p>
           {link && (
             <Link to={link} onClick={onNavigate} className="text-xs font-medium text-primary hover:underline">
-              {own ? 'Xem công tháng' : 'Xem danh sách'}
+              Xem công tháng
             </Link>
           )}
         </>
