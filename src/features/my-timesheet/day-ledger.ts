@@ -16,7 +16,10 @@ export interface LedgerShift {
   lateMinutes: number
   lateLevel: number | null
   earlyMinutes: number
-  /** Thiếu giờ vào hoặc giờ ra. Hôm nay hiện ngay khi mốc đó đã quá giờ, kể cả khi mốc kia còn trống. */
+  /**
+   * Thiếu giờ vào hoặc giờ ra. Hôm nay hiện ngay khi mốc đó đã quá giờ, kể cả khi mốc kia còn trống mà vẫn chấm được.
+   * Ca không có cả hai mốc và đã hết giờ chấm là không làm (`isShiftOff`), không phải thiếu chấm.
+   */
   missing: boolean
   /** Giờ vào đã quá hạn mà chưa chấm. */
   inClosed?: boolean
@@ -35,6 +38,15 @@ export interface LedgerShift {
   entry: PartTimeShiftView['entry']
   /** Part-time: ca tính giờ theo đơn làm ngoài văn phòng đã duyệt. */
   request?: PartTimeShiftView['request']
+}
+
+/**
+ * Ca không làm: không có giờ vào lẫn giờ ra và cả hai đã hết giờ chấm (ngày cũ, hoặc hôm nay đã quá giờ ca đó). Không tính là
+ * thiếu in/out, cùng cách đếm với BE (`missingPunchCount` chỉ đếm ca có một mốc). Ca được đơn ngoài văn phòng phủ hoặc nghỉ
+ * phép thì không phải; part-time tự chọn ca nên không xét.
+ */
+export function isShiftOff(s: LedgerShift): boolean {
+  return s.mode === 'none' && !s.onLeave && !!s.inClosed && !!s.outClosed
 }
 
 /** `off`: ngày nghỉ theo lịch ngày nghỉ của tháng (mặc định Chủ nhật) mà không chấm công. */
@@ -206,7 +218,7 @@ function fullTimeShift(
   const unpaired = isShiftMissing(key, record, live)
   const inClosed = !shift.inAt && !(noLunch && key === 'afternoon') && (punchClosed(key, 0, live, nowMinutes, schedule, holdOpen) || !!shift.outAt)
   const outClosed = !shift.outAt && !(noLunch && key === 'morning') && (punchClosed(key, 1, live, nowMinutes, schedule, holdOpen) || unpaired)
-  const missing = unpaired || inClosed || outClosed
+  const missing = unpaired || (has ? inClosed || outClosed : inClosed !== outClosed)
   return {
     key,
     window,
@@ -478,7 +490,7 @@ export function fullTimeLedger(
   })
 }
 
-/** Hôm nay chưa có giờ mà đã hết cửa sổ thì đánh dấu thiếu, để ô hiện không check-in / không check-out. */
+/** Hôm nay chưa có giờ: hết giờ một mốc thì ô đó hiện không check-in / không check-out, hết giờ cả hai mốc thì là ca không làm. */
 function closeEmpty(
   shift: LedgerShift,
   live: boolean,
@@ -490,7 +502,7 @@ function closeEmpty(
   const inClosed = punchClosed(shift.key, 0, true, nowMinutes, schedule, holdOpen)
   const outClosed = punchClosed(shift.key, 1, true, nowMinutes, schedule, holdOpen)
   if (!inClosed && !outClosed) return shift
-  return { ...shift, inClosed, outClosed, missing: true }
+  return { ...shift, inClosed, outClosed, missing: inClosed !== outClosed }
 }
 
 function emptyShift(key: WorkShift, window: LedgerShift['window']): LedgerShift {
@@ -579,7 +591,7 @@ export function partTimeLedger(
 
 /**
  * Ngày cần chú ý: có đi muộn, về sớm hoặc thiếu giờ vào, ra.
- * Ngày thường không chấm công không tính vào đây: có thể là ngày phép, lễ do quản lý nhập mà API chưa trả theo từng ngày,
+ * Ca không làm (không có cả giờ vào lẫn giờ ra) và ngày thường không chấm công không tính vào đây: có thể là ngày phép, lễ do quản lý nhập mà API chưa trả theo từng ngày,
  * nên chỉ hiện trung tính để không báo động nhầm.
  */
 export function needsAttention(day: LedgerDay): boolean {

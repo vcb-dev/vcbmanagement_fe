@@ -3,7 +3,7 @@ import { formatOvertime } from '@/features/monthly-timesheets/monthly-timesheets
 import type { WorkShift } from '@/features/part-time/part-time.types'
 import { formatDayMonth, formatDuration, formatOffsiteSpan, formatTime, weekdayShort } from '@/lib/format'
 import { lateLevelLabel } from '@/lib/late-levels'
-import { SHIFT_NAME, isSunday, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
+import { SHIFT_NAME, isShiftOff, isSunday, needsAttention, type LedgerDay, type LedgerShift } from './day-ledger'
 import { LEAVE_PART_LABEL } from './my-timesheet.types'
 
 export type LedgerVariant = 'full_time' | 'part_time'
@@ -110,9 +110,10 @@ export function slotView(day: LedgerDay, s: LedgerShift, which: 0 | 1, threshold
   return view
 }
 
-/** Ca không có giờ vào, ra cụ thể (part-time làm online, hoặc giờ quản lý bổ sung): gộp hai ô thành một. */
+/** Ca không có giờ vào, ra cụ thể (không làm, part-time làm online, hoặc giờ quản lý bổ sung): gộp hai ô thành một. */
 export function mergedShift(s: LedgerShift): { text: string; caption: string | null; tone: Tone } | null {
   if (s.onLeave && !s.inAt && !s.outAt) return { text: 'Nghỉ phép', caption: 'theo đơn', tone: 'ok' }
+  if (isShiftOff(s)) return { text: 'Không làm', caption: null, tone: 'muted' }
   if (s.mode === 'online') return { text: 'Online', caption: s.workedMinutes ? formatDuration(s.workedMinutes) : null, tone: 'info' }
   // Đơn chỉ phủ một lượt của ca thì để riêng hai ô, vì lượt còn lại vẫn phải chấm.
   if (s.mode === 'offsite' && !s.missing && s.offsiteSlots?.every(Boolean)) return s.offsiteOnline
@@ -126,14 +127,15 @@ export function mergedShift(s: LedgerShift): { text: string; caption: string | n
 
 const sum = (list: LedgerShift[], pick: (s: LedgerShift) => number) => list.reduce((n, s) => n + pick(s), 0)
 
+/** "sáng", "sáng, chiều": các ca không làm của ngày. */
+const offShiftNames = (day: LedgerDay) => day.shifts.filter(isShiftOff).map((s) => SHIFT_NAME[s.key].toLowerCase()).join(', ')
+
 /** Trạng thái ngắn của một ngày, theo mức cần chú ý: quên chấm, muộn, về sớm, đang làm, không chấm, tăng ca, đủ công. */
 export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: string; tone: Tone } {
   const missing = day.shifts.filter((s) => s.missing)
   if (missing.length === 1) {
     const s = missing[0]
-    const noIn = !s.inAt && (s.inClosed ?? true)
-    const noOut = !s.outAt && (s.outClosed ?? !!s.inAt)
-    const which = noIn && noOut ? 'in/check-out' : noOut ? 'out' : 'in'
+    const which = !s.outAt && (s.outClosed ?? !!s.inAt) ? 'out' : 'in'
     return { text: `Không check-${which} ca ${SHIFT_NAME[s.key].toLowerCase()}`, tone: 'error' }
   }
   if (missing.length > 1) return { text: `Không chấm ${missing.length} mốc`, tone: 'error' }
@@ -163,7 +165,10 @@ export function dayStatus(day: LedgerDay, variant: LedgerVariant): { text: strin
     if (day.kind === 'online') return { text: `Online ${formatDuration(day.onlineMinutes)}`, tone: 'info' }
     return { text: formatDuration(day.workedMinutes ?? 0), tone: 'muted' }
   }
-  if (day.kind === 'half') return { text: 'Nửa ngày', tone: 'muted' }
+  if (day.kind === 'half') {
+    const off = day.shifts.filter(isShiftOff).length
+    return { text: off > 1 ? `Không làm ${off} ca` : off ? `Không làm ca ${offShiftNames(day)}` : 'Nửa ngày', tone: 'muted' }
+  }
   return { text: 'Đủ công', tone: 'ok' }
 }
 
@@ -187,9 +192,9 @@ export function timesLine(day: LedgerDay): string {
 /** Chú thích khi rê chuột lên ngày "Chưa có công". */
 export const UNPUNCHED_HINT = 'Không có lượt chấm nào. Nghỉ phép, lễ hay làm online do quản lý nhập, tính vào tổng công.'
 
-/** Ngày nên có nút báo sai riêng: ngày cần chú ý, hoặc ngày thường chưa có công (có thể đã đi làm mà máy không ghi). */
+/** Ngày nên có nút báo sai riêng: ngày cần chú ý, có ca không làm hoặc chưa có công (có thể đã đi làm mà máy không ghi). */
 export function disputable(day: LedgerDay): boolean {
-  return !day.isToday && (needsAttention(day) || day.unpunched)
+  return !day.isToday && (needsAttention(day) || day.unpunched || day.shifts.some(isShiftOff))
 }
 
 /** Nội dung điền sẵn khi báo sai một ngày, vd "Ngày 06/11 (T6) – Về sớm chiều 19p: ", để quản lý biết ngay ngày nào và vì sao. */
@@ -201,6 +206,8 @@ export function disputeDraft(day: LedgerDay): string {
     if (s.lateMinutes > 0) issues.push(`Muộn ${shift} ${formatDuration(s.lateMinutes)}`)
     if (s.earlyMinutes > 0) issues.push(`Về sớm ${shift} ${formatDuration(s.earlyMinutes)}`)
   }
+  const off = offShiftNames(day)
+  if (off) issues.push(`Đang ghi không làm ca ${off}`)
   if (day.unpunched) issues.push('Chưa có công')
   const what = issues.join(', ')
   return `Ngày ${formatDayMonth(day.date)} (${weekdayShort(day.date)})${what ? ` – ${what}` : ''}: `
