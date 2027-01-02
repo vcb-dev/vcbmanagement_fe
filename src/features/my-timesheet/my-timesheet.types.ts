@@ -70,11 +70,7 @@ export interface SundayOvertimeStatus {
   shifts: number
   /** Công tăng ca của các ca đó (0,25 công mỗi ca), được tính khi đủ công chuẩn. */
   potentialWorkdays: number
-  /** Công đi làm: công máy + làm online, không gồm phép và ngày lễ. Máy chủ bản cũ không gửi. */
-  workedWorkdays?: number
-  /** Công chuẩn Kinh doanh (số ngày trong tháng − 4 − số ngày lễ chính). Máy chủ bản cũ không gửi. */
-  standardWorkdays?: number
-  /** Công đi làm đã đủ công chuẩn Kinh doanh. */
+  /** Tổng công (`totalWorkdays`, gồm cả phép, ngày lễ) đã đủ công chuẩn Kinh doanh (`standardWorkdays`). */
   reachedStandard: boolean
 }
 
